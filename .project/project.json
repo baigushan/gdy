@@ -12,17 +12,38 @@
     "category": "casual",
     "screen_orientation": "landscape",
     "collection_type": "sce",
-    "trial_note": "",
+    "trial_note": "这是首个版本，我还在根据玩家反馈调整手感和平衡性。如果你在玩的过程中遇到规则上的疑问、bug，或者觉得某个地方不合理，欢迎在评论区告诉我。你的每一条意见我都会看。\n感谢你来玩。希望这局牌能给你带来一点\"你出牌，我干瞪眼\"的快乐。",
     "app_platforms": "1,2",
     "app_id": 1031120,
     "developer_id": 523273,
     "miniapp_id": "tapmc1w24rsfr9ja8u",
-    "gameplay_demo_video_id": 6060459
+    "gameplay_demo_video_id": 6060459,
+    "release_phase": "public_test"
   },
   "assets": {
-    "icon": "",
-    "screenshots": [],
-    "promotional_image": ""
+    "icon": "./game_material/ICON_2026-11-05T13-44-56_01.png",
+    "screenshots": [
+      "./game_material/SCREENSHOT_2026-11-05T13-44-56_01.png",
+      "./game_material/SCREENSHOT_2026-11-05T13-44-56_02.png",
+      "./game_material/SCREENSHOT_2026-11-05T13-44-56_03.png"
+    ],
+    "promotional_image": "./game_material/PROMO_2026-11-05T13-44-56_01.jpg",
+    "source_screenshots": [
+      "_uploads/441ed513408298409e92b34a44610a4622112285cf06388c841325a02d838795.png",
+      "_uploads/01e7eff526a8225a4185ec423fbb21c6d15bc5f19ff6212524415b943678d1c6.png",
+      "_uploads/3797e214d6e957933ab96f494df449032a58ea0b37499d535dbfead66452b08a.png"
+    ],
+    "icon_url": "https://img-tc.tapimg.com/market/images/Fh1Cs3Re05YYQpo3sEdKy09JATum.png",
+    "screenshot_urls": [
+      "https://img-tc.tapimg.com/market/images/FmP7npmVP8mqxx9wqCSogty_i-RS.png",
+      "https://img-tc.tapimg.com/market/images/FmmlSvuYsrAAhyGjWc6peq8j909z.png",
+      "https://img-tc.tapimg.com/market/images/FrYjolfb99JWSFLpRGiHvfegDr1J.png"
+    ],
+    "promotional_image_url": "https://img-tc.tapimg.com/market/images/Fs-SJOYjY4f6FKpCGFFDCjTOpEdu.jpg",
+    "cover_horizontal": "./game_material/COVER_HORIZONTAL_2026-11-05T13-45-23_01.png",
+    "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FsifrUo232HbKQgLk0BGAExxfOkv.png",
+    "cover_vertical": "./game_material/COVER_VERTICAL_2026-11-05T13-45-47_01.png",
+    "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FtA7Aj2BfFOENn-1fDF0f3irkEOS.png"
   },
   "dc_publish_sync": {
     "synced": true,
@@ -32,18 +53,23 @@
       "title": "Stare-and-Wait Poker",
       "description": "干瞪眼是一种起源于四川地区的扑克牌游戏，采用单张、对子、顺子等牌型进行对抗，2至4名玩家通过轮流出牌争夺胜负，当玩家无法接牌时称为“干瞪眼”。",
       "category": "casual",
-      "trial_note": null,
-      "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png",
-      "banner_url": null,
+      "trial_note": "这是首个版本，我还在根据玩家反馈调整手感和平衡性。如果你在玩的过程中遇到规则上的疑问、bug，或者觉得某个地方不合理，欢迎在评论区告诉我。你的每一条意见我都会看。\n感谢你来玩。希望这局牌能给你带来一点\"你出牌，我干瞪眼\"的快乐。",
+      "icon_url": "https://img-tc.tapimg.com/market/images/Fh1Cs3Re05YYQpo3sEdKy09JATum.png",
+      "banner_url": "https://img-tc.tapimg.com/market/images/Fs-SJOYjY4f6FKpCGFFDCjTOpEdu.jpg",
       "square_promo_url": null,
-      "cover_horizontal_url": null,
-      "cover_vertical_url": null,
-      "screenshot_urls": null
+      "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FsifrUo232HbKQgLk0BGAExxfOkv.png",
+      "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FtA7Aj2BfFOENn-1fDF0f3irkEOS.png",
+      "screenshot_urls": [
+        "https://img-tc.tapimg.com/market/images/FmP7npmVP8mqxx9wqCSogty_i-RS.png",
+        "https://img-tc.tapimg.com/market/images/FmmlSvuYsrAAhyGjWc6peq8j909z.png",
+        "https://img-tc.tapimg.com/market/images/FrYjolfb99JWSFLpRGiHvfegDr1J.png"
+      ]
     },
     "pending": {},
     "baseGameplayDemoVideoId": 6060459
   },
   "metadata": {
-    "updated_at": "2026-11-05T13:42:14.911Z"
+    "updated_at": "2026-11-05T13:47:29.455Z",
+    "promo_dependent_hash": "fd91676f786101dd6b08bdb3cbb1346b"
   }
 }
