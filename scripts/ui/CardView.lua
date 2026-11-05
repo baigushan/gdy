@@ -20,6 +20,7 @@ function CardView.createCardWidget(card, opts)
     opts = opts or {}
     local isSelected = opts.isSelected or false
     local isSmall = opts.isSmall or false
+    local isNewDrawn = opts.isNewDrawn or false
 
     local w = isSmall and 52 or 68
     local h = isSmall and 74 or 96
@@ -34,9 +35,11 @@ function CardView.createCardWidget(card, opts)
         textColor = COLOR_BIG_JOKER
     end
 
-    local bgColor = isSelected and { 255, 251, 235, 255 } or { 252, 252, 253, 255 }
-    local borderColor = isSelected and { 245, 158, 11, 255 } or { 180, 190, 205, 255 }
-    local borderWidth = isSelected and 2.5 or 1.5
+    local bgColor = isSelected and { 255, 251, 235, 255 }
+        or (isNewDrawn and { 240, 253, 244, 255 } or { 252, 252, 253, 255 })
+    local borderColor = isSelected and { 245, 158, 11, 255 }
+        or (isNewDrawn and { 22, 163, 74, 255 } or { 180, 190, 205, 255 })
+    local borderWidth = (isSelected or isNewDrawn) and 2.5 or 1.5
 
     local topOffset = 0
     local bottomOffset = 0
@@ -138,16 +141,16 @@ function CardView.createCardWidget(card, opts)
                     },
                 }
             },
-            -- 右下角小点数
+            -- 右下角小点数或“新摸”标签
             UI.Panel {
                 width = "100%",
-                 flexDirection = "row",
+                flexDirection = "row",
                 justifyContent = "flex-end",
                 children = {
                     UI.Label {
-                        text = rankStr,
-                        fontSize = isSmall and 10 or 12,
-                        fontColor = { textColor[1], textColor[2], textColor[3], 180 },
+                        text = isNewDrawn and "新摸" or rankStr,
+                        fontSize = isSmall and 10 or (isNewDrawn and 11 or 12),
+                        fontColor = isNewDrawn and { 22, 163, 74, 255 } or { textColor[1], textColor[2], textColor[3], 180 },
                     },
                 }
             },

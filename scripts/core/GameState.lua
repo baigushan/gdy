@@ -29,6 +29,8 @@ function GameState.new()
     self.currentTurnIdx = 1
     self.tablePlay = nil       -- 当前桌面需压的牌 { playerIdx, playerName, cards, pattern }
     self.passCount = 0
+    self.mustDrawBeforePlay = false -- 一圈无人接牌回到出牌人时，必须先摸牌补充才能出牌
+    self.lastDrawnCardId = nil      -- 最近刚摸到的卡牌 ID（用于高亮展示）
     self.multiplier = 1        -- 当前倍数
     self.bombCount = 0         -- 本局炸弹总数
     self.bombLogs = {}         -- 炸弹与翻倍记录
@@ -124,6 +126,8 @@ function GameState:resumeActiveRound()
     self.dealerIdx = snap.dealerIdx or 1
     self.currentTurnIdx = snap.currentTurnIdx or self.dealerIdx
     self.passCount = snap.passCount or 0
+    self.mustDrawBeforePlay = snap.mustDrawBeforePlay or false
+    self.lastDrawnCardId = snap.lastDrawnCardId
     self.multiplier = snap.multiplier or 1
     self.bombCount = snap.bombCount or 0
     self.bombLogs = snap.bombLogs or {}
@@ -184,6 +188,8 @@ function GameState:startNewRound()
     self.phase = GameState.Phase.PLAYING
     self.tablePlay = nil
     self.passCount = 0
+    self.mustDrawBeforePlay = false
+    self.lastDrawnCardId = nil
     self.multiplier = 1
     self.bombCount = 0
     self.bombLogs = {}
@@ -256,6 +262,43 @@ function GameState:drawCardForPlayer(player)
     return card, false
 end
 
+-- 一圈无人接牌回到出牌人时，执行强制先“摸牌”补充操作
+function GameState:performMandatoryDraw(playerIdx)
+    if self.phase ~= GameState.Phase.PLAYING then
+        return false, "当前不在对局阶段"
+    end
+    if playerIdx ~= self.currentTurnIdx then
+        return false, "还没轮到你操作"
+    end
+    if not self.mustDrawBeforePlay then
+        return false, "当前无需摸牌，请直接出牌"
+    end
+
+    local player = self.players[playerIdx]
+    local drawnCard, replenished = self:drawCardForPlayer(player)
+    self.mustDrawBeforePlay = false
+    self.lastDrawnCardId = drawnCard and drawnCard.id or nil
+    self.hintIndex = 0
+    player:clearSelection()
+
+    if not player.isAI then
+        if replenished then
+            self.statusMessage = string.format("牌堆摸空已自动补入新牌！你摸到了【%s】，现在请自由出牌", drawnCard:getName())
+        else
+            self.statusMessage = string.format("你摸到了【%s】补充手牌，现在请自由出任意牌型", drawnCard:getName())
+        end
+    else
+        if replenished then
+            self.statusMessage = string.format("牌堆摸空已自动补入新牌！%s 摸了 1 张牌，准备出牌...", player.name)
+        else
+            self.statusMessage = string.format("%s 已摸 1 张牌补充手牌，正在思考出牌...", player.name)
+        end
+    end
+
+    SaveManager.save(self)
+    return true, drawnCard and ("摸到 " .. drawnCard:getName()) or "摸牌完成"
+end
+
 -- 玩家尝试出牌
 -- 返回: ok (boolean), msg (string)
 function GameState:playCards(playerIdx, cards)
@@ -264,6 +307,9 @@ function GameState:playCards(playerIdx, cards)
     end
     if playerIdx ~= self.currentTurnIdx then
         return false, "还没轮到你出牌"
+    end
+    if self.mustDrawBeforePlay then
+        return false, "一圈无人接牌回到你，必须先点击【摸牌】补充手牌，不能直接接着出牌！"
     end
     if not cards or #cards == 0 then
         return false, "请先选择要出的牌"
@@ -291,6 +337,7 @@ function GameState:playCards(playerIdx, cards)
     }
     self.passCount = 0
     self.hintIndex = 0
+    self.lastDrawnCardId = nil
 
     -- 清除其他玩家的 DRAW 标签以便视觉清晰
     for idx, p in ipairs(self.players) do
@@ -330,6 +377,9 @@ function GameState:passTurn(playerIdx)
     if playerIdx ~= self.currentTurnIdx then
         return false, "还没轮到你操作"
     end
+    if self.mustDrawBeforePlay then
+        return false, "请先点击【摸牌】补充手牌后再出牌"
+    end
     if self:isFreeLead() then
         return false, "你是当前领出者，必须出牌，不能选择不出"
     end
@@ -354,17 +404,13 @@ function GameState:passTurn(playerIdx)
             p.lastPlayedCards = {}
         end
 
-        -- 干瞪眼核心规则：一圈无人接牌，最后出牌者摸一张牌，随后自由出任意牌型
-        local _drawnCard, replenished = self:drawCardForPlayer(trickWinner)
+        -- 干瞪眼核心规则：一圈无人接牌，回到出牌人时，必须先“摸牌”补充，不能直接接着出牌！
         self.currentTurnIdx = trickWinnerIdx
+        self.mustDrawBeforePlay = true
+        self.statusMessage = string.format("一圈无人接牌！回到 %s，必须先【摸牌】补充手牌后才能出牌", trickWinner.name)
 
-        if replenished then
-            self.statusMessage = string.format("无人接牌！牌堆摸空已自动补入一副新牌，%s 摸1张牌后自由出牌", trickWinner.name)
-        else
-            self.statusMessage = string.format("一圈无人接牌！%s 摸 1 张牌并获得自由出牌权", trickWinner.name)
-        end
         SaveManager.save(self)
-        return true, "无人接牌，摸牌继续"
+        return true, "无人接牌，需先摸牌"
     else
         self.statusMessage = string.format("%s 选择【不出】", player.name)
         self.currentTurnIdx = (self.currentTurnIdx % self.playerCount) + 1
@@ -438,6 +484,9 @@ end
 
 -- 真人玩家点击“提示”按钮：自动在手牌中勾选一组能压过上家的牌
 function GameState:triggerHint()
+    if self.mustDrawBeforePlay then
+        return false, "一圈无人接牌，请先点击【摸牌】补充手牌后再出牌！"
+    end
     local human = self:getHumanPlayer()
     if not human then return false, "无玩家" end
 
@@ -463,6 +512,12 @@ function GameState:executeAITurn()
     end
     local current = self:getCurrentPlayer()
     if not current or not current.isAI then
+        return
+    end
+
+    -- 如果一圈无人接牌回到该 AI，必须先执行“摸牌”步骤，不能直接接着出牌
+    if self.mustDrawBeforePlay then
+        self:performMandatoryDraw(self.currentTurnIdx)
         return
     end
 

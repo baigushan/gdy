@@ -102,6 +102,8 @@ function SaveManager.buildSavePayload(gameState)
             dealerIdx = gameState.dealerIdx,
             currentTurnIdx = gameState.currentTurnIdx,
             passCount = gameState.passCount,
+            mustDrawBeforePlay = gameState.mustDrawBeforePlay or false,
+            lastDrawnCardId = gameState.lastDrawnCardId,
             multiplier = gameState.multiplier,
             bombCount = gameState.bombCount,
             bombLogs = gameState.bombLogs or {},

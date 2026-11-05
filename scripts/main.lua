@@ -752,6 +752,43 @@ local function BuildTableView()
                 },
             }
         }
+    elseif gameState_.mustDrawBeforePlay then
+        local curP = gameState_:getCurrentPlayer()
+        local drawChildren = {
+            UI.Label {
+                text = isHumanTurn
+                    and "一圈无人接牌！根据规则，回到你时必须先【摸牌】补充 1 张手牌，不能直接接着出牌"
+                    or string.format("一圈无人接牌！回到 %s，正在先摸牌补充...", curP and curP.name or ""),
+                fontSize = 15,
+                fontColor = { 253, 224, 71, 255 },
+            },
+        }
+        if isHumanTurn then
+            table.insert(drawChildren, UI.Button {
+                text = "立即摸牌 (+1张)",
+                variant = "primary",
+                onClick = function()
+                    local ok, msg = gameState_:performMandatoryDraw(1)
+                    if not ok then
+                        ShowFeedback(msg)
+                    else
+                        feedbackMsg_ = ""
+                        RequestRebuild()
+                    end
+                end,
+            })
+        end
+        centerPlayPanel = UI.Panel {
+            alignItems = "center",
+            justifyContent = "center",
+            gap = 10,
+            padding = 18,
+            backgroundColor = { 20, 75, 55, 225 },
+            borderRadius = 14,
+            borderWidth = 1.5,
+            borderColor = { 250, 204, 21, 180 },
+            children = drawChildren,
+        }
     else
         centerPlayPanel = UI.Panel {
             alignItems = "center",
@@ -817,10 +854,12 @@ local function BuildTableView()
 
     -- 4. 底部真人玩家操作栏与手牌区
     local selectedCards = human:getSelectedCards()
-    local selectionPreviewText = isRoundOver and "本局已结束，可继续下一局" or "点击下方手牌选牌"
-    local selectionPreviewColor = { 148, 163, 184, 255 }
+    local selectionPreviewText = isRoundOver and "本局已结束，可继续下一局"
+        or (gameState_.mustDrawBeforePlay and isHumanTurn and "请先点击【摸牌】补充手牌后再选牌出牌" or "点击下方手牌选牌")
+    local selectionPreviewColor = (gameState_.mustDrawBeforePlay and isHumanTurn)
+        and { 250, 204, 21, 255 } or { 148, 163, 184, 255 }
 
-    if isPlaying and #selectedCards > 0 then
+    if isPlaying and not gameState_.mustDrawBeforePlay and #selectedCards > 0 then
         local canBeat, pat, reason = CardPattern.canBeat(selectedCards, targetPattern)
         if pat.type == CardPattern.Type.INVALID then
             selectionPreviewText = "已选 " .. tostring(#selectedCards) .. " 张：" .. (pat.description or "无效组合")
@@ -857,6 +896,29 @@ local function BuildTableView()
                     variant = "primary",
                     onClick = function()
                         StartNextRoundNow()
+                    end,
+                },
+            }
+        }
+    elseif isHumanTurn and gameState_.mustDrawBeforePlay then
+        -- 一圈无人接牌回到玩家时：强制先点击【摸牌】补充，不能直接接着出牌
+        actionBar = UI.Panel {
+            flexDirection = "row",
+            gap = 12,
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Button {
+                    text = "摸牌 (补充1张)",
+                    variant = "primary",
+                    onClick = function()
+                        local ok, msg = gameState_:performMandatoryDraw(1)
+                        if not ok then
+                            ShowFeedback(msg)
+                        else
+                            feedbackMsg_ = ""
+                            RequestRebuild()
+                        end
                     end,
                 },
             }
@@ -950,12 +1012,18 @@ local function BuildTableView()
     local handCardWidgets = {}
     for _, card in ipairs(human.hand) do
         local isSel = human.selectedMap[card.id] or false
+        local isNew = (gameState_.lastDrawnCardId ~= nil and card.id == gameState_.lastDrawnCardId)
         local cid = card.id
         table.insert(handCardWidgets, CardView.createCardWidget(card, {
             isSelected = isSel,
+            isNewDrawn = isNew,
             isSmall = false,
             onClick = function()
                 if isPlaying then
+                    if isHumanTurn and gameState_.mustDrawBeforePlay then
+                        ShowFeedback("一圈无人接牌回到你，必须先点击【摸牌】补充手牌，不能直接接着出牌！")
+                        return
+                    end
                     human:toggleSelectCard(cid)
                     RequestRebuild()
                 end
@@ -1105,9 +1173,19 @@ function HandleKeyDown(eventType, eventData)
         return
     end
 
-    -- 出牌阶段快捷键：空格出牌，H 提示，P 不出
+    -- 出牌阶段快捷键：空格摸牌/出牌，H 提示，P 不出
     if gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == 1 then
         if key == KEY_SPACE then
+            if gameState_.mustDrawBeforePlay then
+                local ok, msg = gameState_:performMandatoryDraw(1)
+                if not ok then
+                    ShowFeedback(msg)
+                else
+                    feedbackMsg_ = ""
+                    RequestRebuild()
+                end
+                return
+            end
             local human = gameState_:getHumanPlayer()
             local ok, msg = gameState_:playCards(1, human:getSelectedCards())
             if not ok then
