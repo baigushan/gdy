@@ -186,6 +186,29 @@ function CardView.createOpponentWidget(player, isCurrentTurn)
         actionColor = { 255, 255, 255, 255 }
     end
 
+    local headerRowChildren = {
+        UI.Label {
+            text = player.name,
+            fontSize = 14,
+            fontColor = { 248, 250, 252, 255 },
+        },
+    }
+    if player.isDealer then
+        table.insert(headerRowChildren, UI.Panel {
+            paddingHorizontal = 6,
+            paddingVertical = 2,
+            backgroundColor = { 234, 179, 8, 255 },
+            borderRadius = 4,
+            children = {
+                UI.Label {
+                    text = "庄",
+                    fontSize = 11,
+                    fontColor = { 20, 20, 20, 255 },
+                }
+            }
+        })
+    end
+
     local children = {
         -- 第一行：名称 + 庄家标签
         UI.Panel {
@@ -194,26 +217,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn)
             justifyContent = "space-between",
             width = "100%",
             gap = 6,
-            children = {
-                UI.Label {
-                    text = player.name,
-                    fontSize = 14,
-                    fontColor = { 248, 250, 252, 255 },
-                },
-                player.isDealer and UI.Panel {
-                    paddingHorizontal = 6,
-                    paddingVertical = 2,
-                    backgroundColor = { 234, 179, 8, 255 },
-                    borderRadius = 4,
-                    children = {
-                        UI.Label {
-                            text = "庄",
-                            fontSize = 11,
-                            fontColor = { 20, 20, 20, 255 },
-                        }
-                    }
-                } or nil,
-            }
+            children = headerRowChildren,
         },
         -- 第二行：积分与剩余手牌
         UI.Panel {

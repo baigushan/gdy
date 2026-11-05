@@ -223,6 +223,98 @@ local function BuildMenuView()
         }
     end
 
+    local menuChildren = {
+        UI.Panel {
+            width = "92%",
+            maxWidth = 620,
+            padding = 28,
+            gap = 18,
+            backgroundColor = { 15, 23, 42, 235 },
+            borderRadius = 20,
+            borderWidth = 1.5,
+            borderColor = { 234, 179, 8, 180 },
+            alignItems = "center",
+            children = {
+                UI.Label {
+                    text = "干 瞪 眼",
+                    fontSize = 34,
+                    fontColor = { 250, 204, 21, 255 },
+                },
+                UI.Label {
+                    text = "Stare-and-Wait Poker · 经典欢快扑克对战",
+                    fontSize = 14,
+                    fontColor = { 148, 163, 184, 255 },
+                },
+                UI.Panel {
+                    width = "100%",
+                    padding = 12,
+                    backgroundColor = { 30, 41, 59, 180 },
+                    borderRadius = 10,
+                    gap = 4,
+                    children = {
+                        UI.Label {
+                            text = "核心规则：庄家6张闲家5张 | 压牌点数正好大1点 | 大小王万能百搭",
+                            fontSize = 13,
+                            fontColor = { 226, 232, 240, 255 },
+                        },
+                        UI.Label {
+                            text = "特色机制：顺子3张起、连对2连起 | 牌堆摸空自动补牌 | 三炸x2 四炸x4 王炸x4 春天x2",
+                            fontSize = 12,
+                            fontColor = { 148, 163, 184, 255 },
+                        },
+                    }
+                },
+                UI.Label {
+                    text = "请选择本局游戏人数：",
+                    fontSize = 15,
+                    fontColor = { 241, 245, 249, 255 },
+                },
+                UI.Panel {
+                    flexDirection = "row",
+                    gap = 14,
+                    justifyContent = "center",
+                    flexWrap = "wrap",
+                    children = {
+                        createCountOption(2, "2 人对决", "1 玩家 + 1 电脑"),
+                        createCountOption(3, "3 人经典", "1 玩家 + 2 电脑"),
+                        createCountOption(4, "4 人满桌", "1 玩家 + 3 电脑"),
+                    }
+                },
+                UI.Panel {
+                    flexDirection = "row",
+                    gap = 16,
+                    marginTop = 6,
+                    children = {
+                        UI.Button {
+                            text = "查看详细规则",
+                            variant = "secondary",
+                            onClick = function()
+                                showRulesModal_ = true
+                                RequestRebuild()
+                            end,
+                        },
+                        UI.Button {
+                            text = "立即开局 (" .. tostring(gameState_.playerCount) .. "人)",
+                            variant = "primary",
+                            onClick = function()
+                                gameState_:setupPlayers(gameState_.playerCount)
+                                gameState_:startNewRound()
+                                feedbackMsg_ = ""
+                                aiTimer_ = 0
+                                RequestRebuild()
+                            end,
+                        },
+                    }
+                },
+            }
+        }
+    }
+
+    local rulesModal = BuildRulesModal()
+    if rulesModal then
+        table.insert(menuChildren, rulesModal)
+    end
+
     return UI.Panel {
         width = "100%",
         height = "100%",
@@ -231,93 +323,7 @@ local function BuildMenuView()
         justifyContent = "center",
         alignItems = "center",
         padding = 20,
-        children = {
-            UI.Panel {
-                width = "92%",
-                maxWidth = 620,
-                padding = 28,
-                gap = 18,
-                backgroundColor = { 15, 23, 42, 235 },
-                borderRadius = 20,
-                borderWidth = 1.5,
-                borderColor = { 234, 179, 8, 180 },
-                alignItems = "center",
-                children = {
-                    UI.Label {
-                        text = "干 瞪 眼",
-                        fontSize = 34,
-                        fontColor = { 250, 204, 21, 255 },
-                    },
-                    UI.Label {
-                        text = "Stare-and-Wait Poker · 经典欢快扑克对战",
-                        fontSize = 14,
-                        fontColor = { 148, 163, 184, 255 },
-                    },
-                    UI.Panel {
-                        width = "100%",
-                        padding = 12,
-                        backgroundColor = { 30, 41, 59, 180 },
-                        borderRadius = 10,
-                        gap = 4,
-                        children = {
-                            UI.Label {
-                                text = "核心规则：庄家6张闲家5张 | 压牌点数正好大1点 | 大小王万能百搭",
-                                fontSize = 13,
-                                fontColor = { 226, 232, 240, 255 },
-                            },
-                            UI.Label {
-                                text = "特色机制：顺子3张起、连对2连起 | 牌堆摸空自动补牌 | 三炸x2 四炸x4 王炸x4 春天x2",
-                                fontSize = 12,
-                                fontColor = { 148, 163, 184, 255 },
-                            },
-                        }
-                    },
-                    UI.Label {
-                        text = "请选择本局游戏人数：",
-                        fontSize = 15,
-                        fontColor = { 241, 245, 249, 255 },
-                    },
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = 14,
-                        justifyContent = "center",
-                        flexWrap = "wrap",
-                        children = {
-                            createCountOption(2, "2 人对决", "1 玩家 + 1 电脑"),
-                            createCountOption(3, "3 人经典", "1 玩家 + 2 电脑"),
-                            createCountOption(4, "4 人满桌", "1 玩家 + 3 电脑"),
-                        }
-                    },
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = 16,
-                        marginTop = 6,
-                        children = {
-                            UI.Button {
-                                text = "查看详细规则",
-                                variant = "secondary",
-                                onClick = function()
-                                    showRulesModal_ = true
-                                    RequestRebuild()
-                                end,
-                            },
-                            UI.Button {
-                                text = "立即开局 (" .. tostring(gameState_.playerCount) .. "人)",
-                                variant = "primary",
-                                onClick = function()
-                                    gameState_:setupPlayers(gameState_.playerCount)
-                                    gameState_:startNewRound()
-                                    feedbackMsg_ = ""
-                                    aiTimer_ = 0
-                                    RequestRebuild()
-                                end,
-                            },
-                        }
-                    },
-                }
-            },
-            BuildRulesModal(),
-        }
+        children = menuChildren,
     }
 end
 
@@ -623,6 +629,40 @@ local function BuildTableView()
         }
     end
 
+    local centerChildren = {
+        -- 实时播报横幅
+        UI.Panel {
+            paddingHorizontal = 16,
+            paddingVertical = 6,
+            backgroundColor = { 15, 23, 42, 210 },
+            borderRadius = 20,
+            children = {
+                UI.Label {
+                    text = gameState_.statusMessage,
+                    fontSize = 14,
+                    fontColor = { 248, 250, 252, 255 },
+                }
+            }
+        },
+        centerPlayPanel,
+    }
+
+    if feedbackMsg_ ~= "" then
+        table.insert(centerChildren, UI.Panel {
+            paddingHorizontal = 14,
+            paddingVertical = 5,
+            backgroundColor = { 185, 28, 28, 235 },
+            borderRadius = 8,
+            children = {
+                UI.Label {
+                    text = feedbackMsg_,
+                    fontSize = 13,
+                    fontColor = { 255, 255, 255, 255 },
+                }
+            }
+        })
+    end
+
     local centerArea = UI.Panel {
         width = "100%",
         flexGrow = 1,
@@ -630,37 +670,7 @@ local function BuildTableView()
         alignItems = "center",
         gap = 8,
         paddingHorizontal = 16,
-        children = {
-            -- 实时播报横幅
-            UI.Panel {
-                paddingHorizontal = 16,
-                paddingVertical = 6,
-                backgroundColor = { 15, 23, 42, 210 },
-                borderRadius = 20,
-                children = {
-                    UI.Label {
-                        text = gameState_.statusMessage,
-                        fontSize = 14,
-                        fontColor = { 248, 250, 252, 255 },
-                    }
-                }
-            },
-            centerPlayPanel,
-            -- 错误/提示反馈条
-            (feedbackMsg_ ~= "") and UI.Panel {
-                paddingHorizontal = 14,
-                paddingVertical = 5,
-                backgroundColor = { 185, 28, 28, 235 },
-                borderRadius = 8,
-                children = {
-                    UI.Label {
-                        text = feedbackMsg_,
-                        fontSize = 13,
-                        fontColor = { 255, 255, 255, 255 },
-                    }
-                }
-            } or nil,
-        }
+        children = centerChildren,
     }
 
     -- 4. 底部真人玩家操作栏与手牌区
@@ -682,68 +692,75 @@ local function BuildTableView()
         end
     end
 
-    -- 操作按钮行
+    -- 操作按钮行（严禁在数组字面量中放 nil，避免 ipairs 截断后续按钮）
     local actionBar
     if isHumanTurn then
         local canPass = not gameState_:isFreeLead()
+        local actionButtons = {}
+
+        if canPass then
+            table.insert(actionButtons, UI.Button {
+                text = "不出 (过)",
+                variant = "secondary",
+                onClick = function()
+                    local ok, msg = gameState_:passTurn(1)
+                    if not ok then
+                        ShowFeedback(msg)
+                    else
+                        feedbackMsg_ = ""
+                        aiTimer_ = 0
+                        RequestRebuild()
+                    end
+                end,
+            })
+        end
+
+        table.insert(actionButtons, UI.Button {
+            text = "重选",
+            variant = "secondary",
+            onClick = function()
+                human:clearSelection()
+                feedbackMsg_ = ""
+                RequestRebuild()
+            end,
+        })
+
+        table.insert(actionButtons, UI.Button {
+            text = "提示",
+            variant = "secondary",
+            onClick = function()
+                local ok, msg = gameState_:triggerHint()
+                if not ok then
+                    ShowFeedback(msg)
+                else
+                    feedbackMsg_ = ""
+                    RequestRebuild()
+                end
+            end,
+        })
+
+        table.insert(actionButtons, UI.Button {
+            text = "出牌",
+            variant = "primary",
+            onClick = function()
+                local sel = human:getSelectedCards()
+                local ok, msg = gameState_:playCards(1, sel)
+                if not ok then
+                    ShowFeedback(msg)
+                else
+                    feedbackMsg_ = ""
+                    aiTimer_ = 0
+                    RequestRebuild()
+                end
+            end,
+        })
+
         actionBar = UI.Panel {
             flexDirection = "row",
             gap = 12,
             justifyContent = "center",
             alignItems = "center",
-            children = {
-                canPass and UI.Button {
-                    text = "不出 (过)",
-                    variant = "secondary",
-                    onClick = function()
-                        local ok, msg = gameState_:passTurn(1)
-                        if not ok then
-                            ShowFeedback(msg)
-                        else
-                            feedbackMsg_ = ""
-                            aiTimer_ = 0
-                            RequestRebuild()
-                        end
-                    end,
-                } or nil,
-                UI.Button {
-                    text = "重选",
-                    variant = "secondary",
-                    onClick = function()
-                        human:clearSelection()
-                        feedbackMsg_ = ""
-                        RequestRebuild()
-                    end,
-                },
-                UI.Button {
-                    text = "提示",
-                    variant = "secondary",
-                    onClick = function()
-                        local ok, msg = gameState_:triggerHint()
-                        if not ok then
-                            ShowFeedback(msg)
-                        else
-                            feedbackMsg_ = ""
-                            RequestRebuild()
-                        end
-                    end,
-                },
-                UI.Button {
-                    text = "出牌",
-                    variant = "primary",
-                    onClick = function()
-                        local sel = human:getSelectedCards()
-                        local ok, msg = gameState_:playCards(1, sel)
-                        if not ok then
-                            ShowFeedback(msg)
-                        else
-                            feedbackMsg_ = ""
-                            aiTimer_ = 0
-                            RequestRebuild()
-                        end
-                    end,
-                },
-            }
+            children = actionButtons,
         }
     else
         local turnPlayer = gameState_:getCurrentPlayer()
@@ -836,6 +853,23 @@ local function BuildTableView()
         }
     }
 
+    local rootChildren = {
+        topBar,
+        opponentsRow,
+        centerArea,
+        bottomArea,
+    }
+
+    local roundOverModal = BuildRoundOverModal()
+    if roundOverModal then
+        table.insert(rootChildren, roundOverModal)
+    end
+
+    local rulesModal = BuildRulesModal()
+    if rulesModal then
+        table.insert(rootChildren, rulesModal)
+    end
+
     return UI.Panel {
         width = "100%",
         height = "100%",
@@ -843,14 +877,7 @@ local function BuildTableView()
         backgroundColor = { 17, 68, 50, 255 }, -- 经典墨绿牌桌绒布色
         justifyContent = "space-between",
         alignItems = "center",
-        children = {
-            topBar,
-            opponentsRow,
-            centerArea,
-            bottomArea,
-            BuildRoundOverModal(),
-            BuildRulesModal(),
-        }
+        children = rootChildren,
     }
 end
 
