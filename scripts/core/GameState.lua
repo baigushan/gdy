@@ -1,18 +1,19 @@
 -- scripts/core/GameState.lua
--- 干瞪眼核心对局状态机：管理2~4人流程、发牌、压牌、无人接牌摸牌、补牌、炸弹翻倍与春天结算
+-- 干瞪眼核心对局状态机：管理2~4人流程、发牌、压牌、无人接牌摸牌、补牌、炸弹翻倍、春天结算与自动存档恢复
 
 local Deck = require("core/Deck")
 local Player = require("core/Player")
 local CardPattern = require("core/CardPattern")
 local CardAI = require("ai/CardAI")
+local SaveManager = require("core/SaveManager")
 
 local GameState = {}
 GameState.__index = GameState
 
 GameState.Phase = {
-    MENU = "MENU",             -- 开局人数选择菜单
+    MENU = "MENU",             -- 开局人数选择与存档继续菜单
     PLAYING = "PLAYING",       -- 对局进行中
-    ROUND_OVER = "ROUND_OVER", -- 本局结算
+    ROUND_OVER = "ROUND_OVER", -- 本局结算（可继续下一局接着玩）
 }
 
 local AI_NAMES = { "阿杰 (AI)", "小美 (AI)", "老王 (AI)" }
@@ -36,26 +37,149 @@ function GameState.new()
     self.statusMessage = ""    -- 桌面中央状态播报
     self.hintIndex = 0         -- 玩家点击提示的轮询索引
     self.replenishCount = 0    -- 补牌副数计数
+
+    -- 存档与多局连玩统计数据
+    self.roundNumber = 1       -- 当前第几局
+    self.totalRounds = 0       -- 累计已完成局数
+    self.humanWins = 0         -- 玩家获胜局数
+    self.maxMultiplier = 1     -- 历史最高倍数
+    self.scoresByCount = {}    -- 按人数保存各座位积分 { ["2"]={...}, ["3"]={...}, ["4"]={...} }
+    self.savedActiveRound = nil -- 未打完的半局存档数据
+    self.lastAppliedSaveTime = 0
+
+    self:setupPlayers(self.playerCount)
     return self
 end
 
--- 初始化指定人数的玩家列表 (2~4人，1号为真人玩家，其余为AI)
+-- 应用读取到的存档数据
+function GameState:applySaveData(data)
+    if type(data) ~= "table" then return false end
+    local savedTime = tonumber(data.savedAt) or 0
+    if savedTime > 0 and savedTime < self.lastAppliedSaveTime then
+        return false
+    end
+    self.lastAppliedSaveTime = savedTime
+
+    if data.playerCount and data.playerCount >= 2 and data.playerCount <= 4 then
+        self.playerCount = data.playerCount
+    end
+    self.roundNumber = tonumber(data.roundNumber) or 1
+    self.totalRounds = tonumber(data.totalRounds) or 0
+    self.humanWins = tonumber(data.humanWins) or 0
+    self.maxMultiplier = tonumber(data.maxMultiplier) or 1
+    self.dealerIdx = tonumber(data.dealerIdx) or 1
+    if type(data.scoresByCount) == "table" then
+        self.scoresByCount = data.scoresByCount
+    end
+    self.savedActiveRound = data.activeRound
+
+    self:setupPlayers(self.playerCount)
+    return true
+end
+
+-- 初始化或切换指定人数的玩家列表 (2~4人，1号为真人玩家，其余为AI)，并恢复对应模式下的存档积分
 function GameState:setupPlayers(count)
-    self.playerCount = math.max(2, math.min(4, count or 3))
+    local newCount = math.max(2, math.min(4, count or 3))
+    self.playerCount = newCount
     self.players = {}
     table.insert(self.players, Player.new(1, "你 (玩家)", false))
     for i = 2, self.playerCount do
         table.insert(self.players, Player.new(i, AI_NAMES[i - 1] or ("电脑" .. i), true))
     end
-    self.dealerIdx = 1
+
+    -- 恢复该人数模式下的历史累计积分
+    local countKey = tostring(self.playerCount)
+    local savedScores = self.scoresByCount and self.scoresByCount[countKey]
+    if type(savedScores) == "table" then
+        for idx, p in ipairs(self.players) do
+            if savedScores[idx] then
+                p.score = tonumber(savedScores[idx]) or 1000
+            end
+        end
+    end
+
+    if self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
+        self.dealerIdx = 1
+    end
 end
 
--- 开始新一局
+-- 检查是否存在可恢复的未完对局
+function GameState:hasSavedActiveRound()
+    return self.savedActiveRound ~= nil
+        and type(self.savedActiveRound.players) == "table"
+        and #self.savedActiveRound.players >= 2
+end
+
+-- 恢复未打完的对局继续接着玩
+function GameState:resumeActiveRound()
+    if not self:hasSavedActiveRound() then
+        return false
+    end
+
+    local snap = self.savedActiveRound
+    self.playerCount = snap.playerCount or self.playerCount
+    self:setupPlayers(self.playerCount)
+
+    self.roundNumber = snap.roundNumber or self.roundNumber
+    self.dealerIdx = snap.dealerIdx or 1
+    self.currentTurnIdx = snap.currentTurnIdx or self.dealerIdx
+    self.passCount = snap.passCount or 0
+    self.multiplier = snap.multiplier or 1
+    self.bombCount = snap.bombCount or 0
+    self.bombLogs = snap.bombLogs or {}
+    self.replenishCount = snap.replenishCount or 0
+    self.statusMessage = (snap.statusMessage and snap.statusMessage ~= "")
+        and (snap.statusMessage .. " (已从存档恢复)")
+        or "已恢复上次未完对局，请继续出牌"
+    self.isSpring = false
+    self.winnerIdx = nil
+    self.hintIndex = 0
+
+    -- 恢复牌堆
+    self.deck = Deck.new()
+    self.deck.cards = SaveManager.deserializeCardList(snap.deckCards or {})
+    self.deck.deckGeneration = snap.deckGeneration or 2
+
+    -- 恢复各玩家手牌与状态
+    for idx, p in ipairs(self.players) do
+        local pData = snap.players[idx]
+        if pData then
+            p:resetForNewRound(pData.isDealer)
+            p.score = tonumber(pData.score) or p.score
+            p.playCount = tonumber(pData.playCount) or 0
+            p.lastAction = pData.lastAction or ""
+            p.lastPatternDesc = pData.lastPatternDesc or ""
+            p.hand = SaveManager.deserializeCardList(pData.hand or {})
+            p:sortHand()
+            p.lastPlayedCards = SaveManager.deserializeCardList(pData.lastPlayedCards or {})
+        end
+    end
+
+    -- 恢复桌面待压牌
+    if snap.tablePlay and snap.tablePlay.cards then
+        local tCards = SaveManager.deserializeCardList(snap.tablePlay.cards)
+        local pat = snap.tablePlay.pattern or CardPattern.analyze(tCards, nil)
+        self.tablePlay = {
+            playerIdx = snap.tablePlay.playerIdx,
+            playerName = snap.tablePlay.playerName,
+            cards = tCards,
+            pattern = pat,
+        }
+    else
+        self.tablePlay = nil
+    end
+
+    self.phase = GameState.Phase.PLAYING
+    return true
+end
+
+-- 开始新一局（自动延续当前累计局数、玩家积分与庄家轮转）
 function GameState:startNewRound()
-    if #self.players == 0 then
+    if #self.players ~= self.playerCount then
         self:setupPlayers(self.playerCount)
     end
 
+    self.roundNumber = self.totalRounds + 1
     self.deck = Deck.new()
     self.phase = GameState.Phase.PLAYING
     self.tablePlay = nil
@@ -67,6 +191,11 @@ function GameState:startNewRound()
     self.winnerIdx = nil
     self.hintIndex = 0
     self.replenishCount = 0
+    self.savedActiveRound = nil
+
+    if self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
+        self.dealerIdx = 1
+    end
 
     -- 发牌：庄家 6 张，闲家 5 张
     for idx, p in ipairs(self.players) do
@@ -79,7 +208,10 @@ function GameState:startNewRound()
 
     self.currentTurnIdx = self.dealerIdx
     local dealer = self.players[self.dealerIdx]
-    self.statusMessage = string.format("新局开始！%s 坐庄（6张牌），请先出牌", dealer.name)
+    self.statusMessage = string.format("第 %d 局开始！%s 坐庄（6张牌），请先出牌", self.roundNumber, dealer.name)
+
+    -- 开局自动存档
+    SaveManager.save(self)
 end
 
 -- 获取当前行动玩家
@@ -160,7 +292,7 @@ function GameState:playCards(playerIdx, cards)
     self.passCount = 0
     self.hintIndex = 0
 
-    -- 清除其他玩家的 PASS 标签以便视觉清晰
+    -- 清除其他玩家的 DRAW 标签以便视觉清晰
     for idx, p in ipairs(self.players) do
         if idx ~= playerIdx and p.lastAction == "DRAW" then
             p.lastAction = ""
@@ -184,8 +316,9 @@ function GameState:playCards(playerIdx, cards)
         return true, "获胜！"
     end
 
-    -- 轮转到下家
+    -- 轮转到下家并自动保存进度
     self.currentTurnIdx = (self.currentTurnIdx % self.playerCount) + 1
+    SaveManager.save(self)
     return true, pattern.description
 end
 
@@ -222,7 +355,7 @@ function GameState:passTurn(playerIdx)
         end
 
         -- 干瞪眼核心规则：一圈无人接牌，最后出牌者摸一张牌，随后自由出任意牌型
-        local drawnCard, replenished = self:drawCardForPlayer(trickWinner)
+        local _drawnCard, replenished = self:drawCardForPlayer(trickWinner)
         self.currentTurnIdx = trickWinnerIdx
 
         if replenished then
@@ -230,19 +363,22 @@ function GameState:passTurn(playerIdx)
         else
             self.statusMessage = string.format("一圈无人接牌！%s 摸 1 张牌并获得自由出牌权", trickWinner.name)
         end
+        SaveManager.save(self)
         return true, "无人接牌，摸牌继续"
     else
         self.statusMessage = string.format("%s 选择【不出】", player.name)
         self.currentTurnIdx = (self.currentTurnIdx % self.playerCount) + 1
+        SaveManager.save(self)
         return true, "不出"
     end
 end
 
--- 结算本局胜负、春天与积分
+-- 结算本局胜负、春天、积分与自动存档
 function GameState:settleRound(winnerIdx)
     self.phase = GameState.Phase.ROUND_OVER
     self.winnerIdx = winnerIdx
     self.dealerIdx = winnerIdx -- 赢家成为下一局庄家
+    self.savedActiveRound = nil
 
     -- 春天判定：除赢家外，其他所有玩家本局一张牌都没出过 (playCount == 0)
     local othersPlayedAny = false
@@ -260,7 +396,6 @@ function GameState:settleRound(winnerIdx)
     end
 
     -- 计算各家输赢分数
-    -- 规则：输家按剩余手牌张数 × 底分 × 总倍数扣分（若某输家1张牌都没出过但全场未触发全局春天，也可单家闷牌或统一按剩余牌算）
     local totalWinScore = 0
     for idx, p in ipairs(self.players) do
         if idx ~= winnerIdx then
@@ -276,8 +411,29 @@ function GameState:settleRound(winnerIdx)
     winner.roundDeltaScore = totalWinScore
     winner.score = winner.score + totalWinScore
 
+    -- 破产保护补助：若有人积分 <= 0，自动补充 500 分以便无限接着玩
+    for _, p in ipairs(self.players) do
+        if p.score <= 0 then
+            p.score = p.score + 500
+            table.insert(self.bombLogs, string.format("%s 触发破产补助 +500 积分，可继续畅玩!", p.name))
+        end
+    end
+
+    -- 更新生涯统计
+    self.totalRounds = (self.totalRounds or 0) + 1
+    if winnerIdx == 1 then
+        self.humanWins = (self.humanWins or 0) + 1
+    end
+    if self.multiplier > (self.maxMultiplier or 1) then
+        self.maxMultiplier = self.multiplier
+    end
+
     local springText = self.isSpring and "【春天翻倍】" or ""
-    self.statusMessage = string.format("本局结束！%s 获胜 %s（总倍数 x%d，赢得 +%d 分）", winner.name, springText, self.multiplier, totalWinScore)
+    self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（总倍数 x%d，赢得 +%d 分）",
+        self.roundNumber, winner.name, springText, self.multiplier, totalWinScore)
+
+    -- 立即持久化存档
+    SaveManager.save(self)
 end
 
 -- 真人玩家点击“提示”按钮：自动在手牌中勾选一组能压过上家的牌

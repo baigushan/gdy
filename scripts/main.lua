@@ -1,11 +1,12 @@
 -- ============================================================================
--- 干瞪眼 (Stare-and-Wait Poker) - 主入口与 UI 交互系统
+-- 干瞪眼 (Stare-and-Wait Poker) - 主入口、存档管理与多局连玩 UI 系统
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
 local Card = require("core/Card")
 local CardPattern = require("core/CardPattern")
 local GameState = require("core/GameState")
+local SaveManager = require("core/SaveManager")
 local CardView = require("ui/CardView")
 
 -- 全局状态变量
@@ -18,6 +19,7 @@ local AI_THINK_DELAY = 0.70 -- AI 思考间隔秒数
 local feedbackMsg_ = ""
 local feedbackTimer_ = 0
 local showRulesModal_ = false
+local hideRoundOverModal_ = false -- 允许在结算阶段收起弹窗查看桌面底牌
 
 -- ============================================================================
 -- 生命周期函数
@@ -40,6 +42,22 @@ function Start()
     })
 
     gameState_ = GameState.new()
+
+    -- 1. 同步读取本地存档
+    local localSave = SaveManager.loadLocal()
+    if localSave then
+        gameState_:applySaveData(localSave)
+    end
+
+    -- 2. 异步拉取云端存档（若云端存档更新且当前在菜单页则自动同步）
+    SaveManager.loadCloudAsync(function(cloudSave)
+        if gameState_ and gameState_.phase == GameState.Phase.MENU then
+            if gameState_:applySaveData(cloudSave) then
+                uiDirty_ = true
+            end
+        end
+    end)
+
     RebuildUI()
 
     SubscribeToEvent("Update", "HandleUpdate")
@@ -47,6 +65,9 @@ function Start()
 end
 
 function Stop()
+    if gameState_ then
+        SaveManager.save(gameState_)
+    end
     UI.Shutdown()
 end
 
@@ -64,7 +85,15 @@ local function RequestRebuild()
     uiDirty_ = true
 end
 
--- 计算壓牌所需的目标提示文字
+local function StartNextRoundNow()
+    hideRoundOverModal_ = false
+    feedbackMsg_ = ""
+    aiTimer_ = 0
+    gameState_:startNewRound()
+    RequestRebuild()
+end
+
+-- 计算压牌所需的目标提示文字
 local function GetBeatRequirementHint(targetPattern)
     if not targetPattern or targetPattern.type == CardPattern.Type.INVALID then
         return "自由出牌：请出任意合法牌型"
@@ -130,6 +159,7 @@ local function BuildRulesModal()
         "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大即可。",
         "6. 【摸牌与补牌】一圈无人接牌时，最后出牌者摸 1 张牌并自由出任意牌型；牌堆摸完默认自动补入一副新牌。",
         "7. 【倍数与春天】三炸翻 2 倍，四炸翻 4 倍，王炸翻 4 倍；一家出完牌而其余家未出一张牌则触发【春天】额外翻 2 倍！",
+        "8. 【存档与连玩】每局结束或出牌过程均自动保存进度与积分；单局结束后由赢家下一局坐庄，可无限局接着玩。",
     }
 
     local ruleLabels = {}
@@ -188,7 +218,7 @@ local function BuildRulesModal()
 end
 
 -- ============================================================================
--- 界面构建：开局人数选择菜单
+-- 界面构建：开局人数选择与存档继续菜单
 -- ============================================================================
 
 local function BuildMenuView()
@@ -197,21 +227,22 @@ local function BuildMenuView()
         return UI.Panel {
             width = 150,
             flexShrink = 1,
-            padding = 14,
-            gap = 6,
+            padding = 12,
+            gap = 4,
             backgroundColor = isSelected and { 22, 101, 52, 240 } or { 30, 41, 59, 220 },
             borderRadius = 12,
             borderWidth = isSelected and 2.5 or 1,
             borderColor = isSelected and { 250, 204, 21, 255 } or { 100, 116, 139, 160 },
             alignItems = "center",
             onClick = function()
-                gameState_.playerCount = count
+                gameState_:setupPlayers(count)
+                SaveManager.save(gameState_)
                 RequestRebuild()
             end,
             children = {
                 UI.Label {
                     text = title,
-                    fontSize = 18,
+                    fontSize = 17,
                     fontColor = isSelected and { 250, 204, 21, 255 } or { 248, 250, 252, 255 },
                 },
                 UI.Label {
@@ -223,90 +254,163 @@ local function BuildMenuView()
         }
     end
 
+    local human = gameState_:getHumanPlayer()
+    local currentScore = human and human.score or 1000
+    local nextRoundNum = (gameState_.totalRounds or 0) + 1
+    local hasActiveSnap = gameState_:hasSavedActiveRound()
+
+    -- 存档战绩信息栏
+    local saveStatsBar = UI.Panel {
+        width = "100%",
+        paddingHorizontal = 14,
+        paddingVertical = 10,
+        backgroundColor = { 20, 83, 45, 160 },
+        borderRadius = 10,
+        borderWidth = 1,
+        borderColor = { 74, 222, 128, 100 },
+        flexDirection = "row",
+        justifyContent = "space-between",
+        alignItems = "center",
+        flexWrap = "wrap",
+        gap = 8,
+        children = {
+            UI.Label {
+                text = string.format("💾 存档战绩 | 积分:%d | 局数:%d | 胜场:%d | 最高倍数:x%d",
+                    currentScore, gameState_.totalRounds or 0, gameState_.humanWins or 0, gameState_.maxMultiplier or 1),
+                fontSize = 13,
+                flexShrink = 1,
+                fontColor = { 187, 247, 208, 255 },
+            },
+            UI.Button {
+                text = "重置存档",
+                variant = "secondary",
+                onClick = function()
+                    SaveManager.clearSave(gameState_)
+                    ShowFeedback("存档与积分已重置为初始状态")
+                    RequestRebuild()
+                end,
+            },
+        }
+    }
+
+    -- 底部操作按钮组
+    local menuActionButtons = {
+        UI.Button {
+            text = "查看规则",
+            variant = "secondary",
+            onClick = function()
+                showRulesModal_ = true
+                RequestRebuild()
+            end,
+        },
+    }
+
+    if hasActiveSnap then
+        local snap = gameState_.savedActiveRound
+        table.insert(menuActionButtons, UI.Button {
+            text = string.format("继续未完对局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
+            variant = "primary",
+            onClick = function()
+                if gameState_:resumeActiveRound() then
+                    hideRoundOverModal_ = false
+                    feedbackMsg_ = ""
+                    aiTimer_ = 0
+                    RequestRebuild()
+                end
+            end,
+        })
+    end
+
+    local startBtnLabel = (gameState_.totalRounds > 0)
+        and string.format("开始第 %d 局 (%d人)", nextRoundNum, gameState_.playerCount)
+        or string.format("立即开局 (%d人)", gameState_.playerCount)
+
+    table.insert(menuActionButtons, UI.Button {
+        text = startBtnLabel,
+        variant = "primary",
+        onClick = function()
+            gameState_:setupPlayers(gameState_.playerCount)
+            StartNextRoundNow()
+        end,
+    })
+
+    local cardChildren = {
+        UI.Label {
+            text = "干 瞪 眼",
+            fontSize = 32,
+            fontColor = { 250, 204, 21, 255 },
+        },
+        UI.Label {
+            text = "Stare-and-Wait Poker · 支持自动存档与多局连玩",
+            fontSize = 13,
+            fontColor = { 148, 163, 184, 255 },
+        },
+        saveStatsBar,
+        UI.Panel {
+            width = "100%",
+            padding = 12,
+            backgroundColor = { 30, 41, 59, 180 },
+            borderRadius = 10,
+            gap = 4,
+            children = {
+                UI.Label {
+                    text = "核心规则：庄家6张闲家5张 | 压牌点数正好大1点 | 大小王万能百搭",
+                    fontSize = 13,
+                    fontColor = { 226, 232, 240, 255 },
+                },
+                UI.Label {
+                    text = "特色机制：顺子3张起、连对2连起 | 牌堆摸空自动补牌 | 三炸x2 四炸x4 王炸x4 春天x2",
+                    fontSize = 12,
+                    fontColor = { 148, 163, 184, 255 },
+                },
+            }
+        },
+        UI.Label {
+            text = "选择对局人数（不同人数模式各自独立保存积分）：",
+            fontSize = 14,
+            fontColor = { 241, 245, 249, 255 },
+        },
+        UI.Panel {
+            flexDirection = "row",
+            gap = 14,
+            justifyContent = "center",
+            flexWrap = "wrap",
+            children = {
+                createCountOption(2, "2 人对决", "1 玩家 + 1 电脑"),
+                createCountOption(3, "3 人经典", "1 玩家 + 2 电脑"),
+                createCountOption(4, "4 人满桌", "1 玩家 + 3 电脑"),
+            }
+        },
+        UI.Panel {
+            flexDirection = "row",
+            gap = 12,
+            marginTop = 4,
+            flexWrap = "wrap",
+            justifyContent = "center",
+            children = menuActionButtons,
+        },
+    }
+
+    if feedbackMsg_ ~= "" then
+        table.insert(cardChildren, UI.Label {
+            text = feedbackMsg_,
+            fontSize = 13,
+            fontColor = { 74, 222, 128, 255 },
+        })
+    end
+
     local menuChildren = {
         UI.Panel {
             width = "92%",
-            maxWidth = 620,
-            padding = 28,
-            gap = 18,
+            maxWidth = 640,
+            padding = 24,
+            gap = 14,
             backgroundColor = { 15, 23, 42, 235 },
             borderRadius = 20,
             borderWidth = 1.5,
             borderColor = { 234, 179, 8, 180 },
             alignItems = "center",
-            children = {
-                UI.Label {
-                    text = "干 瞪 眼",
-                    fontSize = 34,
-                    fontColor = { 250, 204, 21, 255 },
-                },
-                UI.Label {
-                    text = "Stare-and-Wait Poker · 经典欢快扑克对战",
-                    fontSize = 14,
-                    fontColor = { 148, 163, 184, 255 },
-                },
-                UI.Panel {
-                    width = "100%",
-                    padding = 12,
-                    backgroundColor = { 30, 41, 59, 180 },
-                    borderRadius = 10,
-                    gap = 4,
-                    children = {
-                        UI.Label {
-                            text = "核心规则：庄家6张闲家5张 | 压牌点数正好大1点 | 大小王万能百搭",
-                            fontSize = 13,
-                            fontColor = { 226, 232, 240, 255 },
-                        },
-                        UI.Label {
-                            text = "特色机制：顺子3张起、连对2连起 | 牌堆摸空自动补牌 | 三炸x2 四炸x4 王炸x4 春天x2",
-                            fontSize = 12,
-                            fontColor = { 148, 163, 184, 255 },
-                        },
-                    }
-                },
-                UI.Label {
-                    text = "请选择本局游戏人数：",
-                    fontSize = 15,
-                    fontColor = { 241, 245, 249, 255 },
-                },
-                UI.Panel {
-                    flexDirection = "row",
-                    gap = 14,
-                    justifyContent = "center",
-                    flexWrap = "wrap",
-                    children = {
-                        createCountOption(2, "2 人对决", "1 玩家 + 1 电脑"),
-                        createCountOption(3, "3 人经典", "1 玩家 + 2 电脑"),
-                        createCountOption(4, "4 人满桌", "1 玩家 + 3 电脑"),
-                    }
-                },
-                UI.Panel {
-                    flexDirection = "row",
-                    gap = 16,
-                    marginTop = 6,
-                    children = {
-                        UI.Button {
-                            text = "查看详细规则",
-                            variant = "secondary",
-                            onClick = function()
-                                showRulesModal_ = true
-                                RequestRebuild()
-                            end,
-                        },
-                        UI.Button {
-                            text = "立即开局 (" .. tostring(gameState_.playerCount) .. "人)",
-                            variant = "primary",
-                            onClick = function()
-                                gameState_:setupPlayers(gameState_.playerCount)
-                                gameState_:startNewRound()
-                                feedbackMsg_ = ""
-                                aiTimer_ = 0
-                                RequestRebuild()
-                            end,
-                        },
-                    }
-                },
-            }
+            children = cardChildren,
         }
     }
 
@@ -328,22 +432,35 @@ local function BuildMenuView()
 end
 
 -- ============================================================================
--- 界面构建：结算弹窗
+-- 界面构建：本局结算弹窗（支持一键接着玩下一局或查看牌面）
 -- ============================================================================
 
 local function BuildRoundOverModal()
-    if gameState_.phase ~= GameState.Phase.ROUND_OVER then
+    if gameState_.phase ~= GameState.Phase.ROUND_OVER or hideRoundOverModal_ then
         return nil
     end
 
     local winner = gameState_.players[gameState_.winnerIdx]
     local isHumanWin = (gameState_.winnerIdx == 1)
+    local nextRoundNum = (gameState_.totalRounds or 0) + 1
 
-    -- 玩家积分行
+    -- 玩家积分与剩余手牌行
     local scoreRows = {}
     for idx, p in ipairs(gameState_.players) do
         local isWin = (idx == gameState_.winnerIdx)
         local deltaStr = (p.roundDeltaScore >= 0) and ("+" .. tostring(p.roundDeltaScore)) or tostring(p.roundDeltaScore)
+
+        -- 拼接输家剩余手牌内容预览
+        local remainText = "出完获胜! (下局坐庄)"
+        if not isWin then
+            local cardNames = {}
+            for _, c in ipairs(p.hand) do
+                table.insert(cardNames, c:getName())
+            end
+            local cardsPreview = (#cardNames > 0) and (" [" .. table.concat(cardNames, " ") .. "]") or ""
+            remainText = "剩 " .. tostring(p:getHandCount()) .. " 张" .. cardsPreview
+        end
+
         table.insert(scoreRows, UI.Panel {
             width = "100%",
             flexDirection = "row",
@@ -355,13 +472,13 @@ local function BuildRoundOverModal()
             borderRadius = 8,
             children = {
                 UI.Label {
-                    text = p.name .. (p.isDealer and " [庄]" or ""),
+                    text = p.name .. (p.isDealer and " [本局庄]" or ""),
                     fontSize = 14,
                     fontColor = { 248, 250, 252, 255 },
                 },
                 UI.Label {
-                    text = isWin and "出完获胜!" or ("剩余 " .. tostring(p:getHandCount()) .. " 张"),
-                    fontSize = 13,
+                    text = remainText,
+                    fontSize = 12,
                     fontColor = isWin and { 250, 204, 21, 255 } or { 203, 213, 225, 255 },
                 },
                 UI.Label {
@@ -403,8 +520,8 @@ local function BuildRoundOverModal()
         pointerEvents = "auto",
         children = {
             UI.Panel {
-                width = "90%",
-                maxWidth = 540,
+                width = "92%",
+                maxWidth = 580,
                 padding = 24,
                 gap = 12,
                 backgroundColor = { 15, 23, 42, 250 },
@@ -414,13 +531,16 @@ local function BuildRoundOverModal()
                 alignItems = "center",
                 children = {
                     UI.Label {
-                        text = isHumanWin and "🎉 恭喜获胜！" or ("本局结束 - " .. winner.name .. " 获胜"),
-                        fontSize = 24,
+                        text = isHumanWin
+                            and string.format("🎉 第 %d 局 恭喜获胜！", gameState_.roundNumber)
+                            or string.format("第 %d 局结束 - %s 获胜", gameState_.roundNumber, winner.name),
+                        fontSize = 22,
                         fontColor = isHumanWin and { 250, 204, 21, 255 } or { 248, 250, 252, 255 },
                     },
                     UI.Label {
-                        text = string.format("最终总倍数: x%d   |   底分: %d分/张", gameState_.multiplier, gameState_.baseScore),
-                        fontSize = 15,
+                        text = string.format("本局总倍数: x%d  |  底分: %d分/张  |  💾 积分与进度已自动存档",
+                            gameState_.multiplier, gameState_.baseScore),
+                        fontSize = 13,
                         fontColor = { 56, 189, 248, 255 },
                     },
                     UI.Panel {
@@ -438,25 +558,34 @@ local function BuildRoundOverModal()
                     },
                     UI.Panel {
                         flexDirection = "row",
-                        gap = 14,
+                        gap = 12,
                         marginTop = 8,
+                        flexWrap = "wrap",
+                        justifyContent = "center",
                         children = {
                             UI.Button {
-                                text = "更换人数",
+                                text = "返回主菜单",
                                 variant = "secondary",
                                 onClick = function()
+                                    hideRoundOverModal_ = false
                                     gameState_.phase = GameState.Phase.MENU
+                                    SaveManager.save(gameState_)
                                     RequestRebuild()
                                 end,
                             },
                             UI.Button {
-                                text = "再来一局",
+                                text = "查看桌面底牌",
+                                variant = "secondary",
+                                onClick = function()
+                                    hideRoundOverModal_ = true
+                                    RequestRebuild()
+                                end,
+                            },
+                            UI.Button {
+                                text = string.format("继续下一局 (第%d局)", nextRoundNum),
                                 variant = "primary",
                                 onClick = function()
-                                    gameState_:startNewRound()
-                                    feedbackMsg_ = ""
-                                    aiTimer_ = 0
-                                    RequestRebuild()
+                                    StartNextRoundNow()
                                 end,
                             },
                         }
@@ -473,8 +602,11 @@ end
 
 local function BuildTableView()
     local human = gameState_:getHumanPlayer()
-    local isHumanTurn = (gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == 1)
+    local isPlaying = (gameState_.phase == GameState.Phase.PLAYING)
+    local isRoundOver = (gameState_.phase == GameState.Phase.ROUND_OVER)
+    local isHumanTurn = (isPlaying and gameState_.currentTurnIdx == 1)
     local targetPattern = gameState_.tablePlay and gameState_.tablePlay.pattern or nil
+    local nextRoundNum = (gameState_.totalRounds or 0) + 1
 
     -- 1. 顶部信息栏
     local deckText = "牌堆余牌: " .. tostring(gameState_.deck:count()) .. "张"
@@ -494,10 +626,10 @@ local function BuildTableView()
             UI.Panel {
                 flexDirection = "row",
                 alignItems = "center",
-                gap = 14,
+                gap = 12,
                 children = {
                     UI.Label {
-                        text = "干瞪眼 (" .. tostring(gameState_.playerCount) .. "人局)",
+                        text = string.format("干瞪眼 · 第 %d 局 (%d人)", gameState_.roundNumber or 1, gameState_.playerCount),
                         fontSize = 16,
                         fontColor = { 250, 204, 21, 255 },
                     },
@@ -521,11 +653,16 @@ local function BuildTableView()
                         borderRadius = 6,
                         children = {
                             UI.Label {
-                                text = "当前倍数: x" .. tostring(gameState_.multiplier),
+                                text = "倍数: x" .. tostring(gameState_.multiplier),
                                 fontSize = 13,
                                 fontColor = { 254, 240, 138, 255 },
                             }
                         }
+                    },
+                    UI.Label {
+                        text = "💾自动存档",
+                        fontSize = 12,
+                        fontColor = { 134, 239, 172, 220 },
                     },
                 }
             },
@@ -542,9 +679,10 @@ local function BuildTableView()
                         end,
                     },
                     UI.Button {
-                        text = "换人数/重开",
+                        text = "保存并回菜单",
                         variant = "secondary",
                         onClick = function()
+                            SaveManager.save(gameState_)
                             gameState_.phase = GameState.Phase.MENU
                             RequestRebuild()
                         end,
@@ -558,7 +696,7 @@ local function BuildTableView()
     local opponentWidgets = {}
     for idx = 2, gameState_.playerCount do
         local aiPlayer = gameState_.players[idx]
-        local isAiTurn = (gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == idx)
+        local isAiTurn = (isPlaying and gameState_.currentTurnIdx == idx)
         table.insert(opponentWidgets, CardView.createOpponentWidget(aiPlayer, isAiTurn))
     end
 
@@ -604,7 +742,7 @@ local function BuildTableView()
                     children = tableCardWidgets,
                 },
                 UI.Label {
-                    text = GetBeatRequirementHint(targetPattern),
+                    text = isRoundOver and "本局已结束，点击下方按钮可继续下一局" or GetBeatRequirementHint(targetPattern),
                     fontSize = 13,
                     fontColor = { 167, 243, 208, 255 },
                 },
@@ -675,10 +813,10 @@ local function BuildTableView()
 
     -- 4. 底部真人玩家操作栏与手牌区
     local selectedCards = human:getSelectedCards()
-    local selectionPreviewText = "点击下方手牌选牌"
+    local selectionPreviewText = isRoundOver and "本局已结束，可继续下一局" or "点击下方手牌选牌"
     local selectionPreviewColor = { 148, 163, 184, 255 }
 
-    if #selectedCards > 0 then
+    if isPlaying and #selectedCards > 0 then
         local canBeat, pat, reason = CardPattern.canBeat(selectedCards, targetPattern)
         if pat.type == CardPattern.Type.INVALID then
             selectionPreviewText = "已选 " .. tostring(#selectedCards) .. " 张：" .. (pat.description or "无效组合")
@@ -692,9 +830,34 @@ local function BuildTableView()
         end
     end
 
-    -- 操作按钮行（严禁在数组字面量中放 nil，避免 ipairs 截断后续按钮）
+    -- 操作按钮行
     local actionBar
-    if isHumanTurn then
+    if isRoundOver then
+        -- 单局结束状态：在牌桌底部直接提供醒目的【继续下一局】和【查看结算详情】按钮
+        actionBar = UI.Panel {
+            flexDirection = "row",
+            gap = 12,
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Button {
+                    text = "查看本局结算",
+                    variant = "secondary",
+                    onClick = function()
+                        hideRoundOverModal_ = false
+                        RequestRebuild()
+                    end,
+                },
+                UI.Button {
+                    text = string.format("继续下一局 (第%d局)", nextRoundNum),
+                    variant = "primary",
+                    onClick = function()
+                        StartNextRoundNow()
+                    end,
+                },
+            }
+        }
+    elseif isHumanTurn then
         local canPass = not gameState_:isFreeLead()
         local actionButtons = {}
 
@@ -788,8 +951,10 @@ local function BuildTableView()
             isSelected = isSel,
             isSmall = false,
             onClick = function()
-                human:toggleSelectCard(cid)
-                RequestRebuild()
+                if isPlaying then
+                    human:toggleSelectCard(cid)
+                    RequestRebuild()
+                end
             end,
         }))
     end
@@ -928,8 +1093,16 @@ end
 
 function HandleKeyDown(eventType, eventData)
     local key = eventData["Key"]:GetInt()
-    -- 支持快捷键：空格出牌，H 提示，P 不出
-    if gameState_ and gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == 1 then
+    if not gameState_ then return end
+
+    -- 单局结束阶段：按空格键直接接着玩下一局
+    if gameState_.phase == GameState.Phase.ROUND_OVER and key == KEY_SPACE then
+        StartNextRoundNow()
+        return
+    end
+
+    -- 出牌阶段快捷键：空格出牌，H 提示，P 不出
+    if gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == 1 then
         if key == KEY_SPACE then
             local human = gameState_:getHumanPlayer()
             local ok, msg = gameState_:playCards(1, human:getSelectedCards())
