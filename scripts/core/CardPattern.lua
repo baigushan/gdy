@@ -313,15 +313,25 @@ function CardPattern.canBeat(cards, targetPattern)
         return false, pattern, "牌张数必须与上家相同"
     end
 
+    -- 特殊规则：2 (rank=15) 可以通压同类牌型（单张2可压任意3~A单牌，对2可压任意33~AA对子）
+    if (pattern.type == CardPattern.Type.SINGLE or pattern.type == CardPattern.Type.PAIR)
+        and pattern.mainRank == 15 and targetPattern.mainRank < 15 then
+        return true, pattern, nil
+    end
+
     -- 干瞪眼核心规则：普通牌压牌必须点数正好大 1 点 (mainRank == targetPattern.mainRank + 1)
     if pattern.mainRank == targetPattern.mainRank + 1 then
         return true, pattern, nil
     else
         local neededRank = targetPattern.mainRank + 1
         local neededName = Card.RankNames[neededRank]
-        if not neededName or (pattern.type == CardPattern.Type.STRAIGHT and targetPattern.maxRank >= 14)
+        if not neededName or targetPattern.mainRank >= 15
+            or (pattern.type == CardPattern.Type.STRAIGHT and targetPattern.maxRank >= 14)
             or (pattern.type == CardPattern.Type.CONSECUTIVE_PAIRS and targetPattern.maxRank >= 14) then
             return false, pattern, "上家已是最大点数，只有炸弹能压"
+        end
+        if pattern.type == CardPattern.Type.SINGLE or pattern.type == CardPattern.Type.PAIR then
+            return false, pattern, "干瞪眼规则：需正好大 1 点（" .. neededName .. "）或用 2 压牌"
         end
         return false, pattern, "干瞪眼规则：普通牌必须正好大 1 点（需" .. neededName .. "）"
     end

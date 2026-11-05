@@ -109,14 +109,18 @@ local function GetBeatRequirementHint(targetPattern)
 
     local nextRank = targetPattern.mainRank + 1
     if targetPattern.type == CardPattern.Type.SINGLE then
-        if nextRank <= 15 then
-            return string.format("需【单张%s】或【炸弹】压牌", Card.RankNames[nextRank])
+        if nextRank < 15 then
+            return string.format("需【单张%s】、【单张2】或【炸弹】压牌", Card.RankNames[nextRank])
+        elseif nextRank == 15 then
+            return "需【单张2】或【炸弹】压牌"
         else
             return "单张2已是最大，仅【炸弹】可压"
         end
     elseif targetPattern.type == CardPattern.Type.PAIR then
-        if nextRank <= 15 then
-            return string.format("需【对%s】或【炸弹】压牌", Card.RankNames[nextRank])
+        if nextRank < 15 then
+            return string.format("需【对%s】、【对2】或【炸弹】压牌", Card.RankNames[nextRank])
+        elseif nextRank == 15 then
+            return "需【对2】或【炸弹】压牌"
         else
             return "对2已是最大，仅【炸弹】可压"
         end
@@ -153,7 +157,7 @@ local function BuildRulesModal()
 
     local rulesList = {
         "1. 【人数与发牌】支持 2~4 人，一副牌 54 张；开局庄家发 6 张，闲家各发 5 张。",
-        "2. 【严格大1点】压牌要求牌型相同、张数相同，且点数正好比上家大 1 点（如单张 6 只能压单张 5，2 最大可压 A）。",
+        "2. 【严格大1点与2通压】普通牌压牌需牌型相同且点数正好大 1 点；特殊的 2 可通压同类牌（单张 2 可压任意单牌，对 2 可压任意对子）。",
         "3. 【基础牌型】单牌、对子、顺子（最少 3 张连续，2 不进顺子）、连对（最少 2 连对，2 不进连对）。",
         "4. 【万能大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
         "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大即可。",
@@ -354,7 +358,7 @@ local function BuildMenuView()
             gap = 4,
             children = {
                 UI.Label {
-                    text = "核心规则：庄家6张闲家5张 | 压牌点数正好大1点 | 大小王万能百搭",
+                    text = "核心规则：庄6闲5 | 压牌点数大1点（2可通压任意单牌/22通压任意对子） | 大小王百搭",
                     fontSize = 13,
                     fontColor = { 226, 232, 240, 255 },
                 },

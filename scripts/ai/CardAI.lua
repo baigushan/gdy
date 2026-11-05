@@ -39,12 +39,15 @@ function CardAI.findAllValidMoves(hand, targetPattern)
 
     local tType = targetPattern.type
 
-    -- 1. 尝试用同牌型且点数正好大 1 点的普通牌压牌
+    -- 1. 尝试用同牌型且点数正好大 1 点的普通牌（以及通压的 2 / 对2）压牌
     if tType == CardPattern.Type.SINGLE then
         local reqRank = targetPattern.mainRank + 1
         if reqRank <= 15 and byRank[reqRank] and #byRank[reqRank] >= 1 then
-            -- 优先选单张，哪怕拆对子/炸弹也提供候选（非炸弹优先）
             table.insert(moves, { byRank[reqRank][1] })
+        end
+        -- 单张 2 可压任意 3~K (rank < 14，因为 rank==14 时 reqRank 已经是 15)
+        if targetPattern.mainRank < 14 and byRank[15] and #byRank[15] >= 1 then
+            table.insert(moves, { byRank[15][1] })
         end
 
     elseif tType == CardPattern.Type.PAIR then
@@ -54,6 +57,14 @@ function CardAI.findAllValidMoves(hand, targetPattern)
                 table.insert(moves, { byRank[reqRank][1], byRank[reqRank][2] })
             elseif byRank[reqRank] and #byRank[reqRank] == 1 and #jokers >= 1 then
                 table.insert(moves, { byRank[reqRank][1], jokers[1] })
+            end
+        end
+        -- 对 2 可压任意 33~KK (rank < 14)
+        if targetPattern.mainRank < 14 then
+            if byRank[15] and #byRank[15] >= 2 then
+                table.insert(moves, { byRank[15][1], byRank[15][2] })
+            elseif byRank[15] and #byRank[15] == 1 and #jokers >= 1 then
+                table.insert(moves, { byRank[15][1], jokers[1] })
             end
         end
 
