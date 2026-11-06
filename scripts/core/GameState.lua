@@ -1,6 +1,7 @@
 -- scripts/core/GameState.lua
 -- 干瞪眼核心对局状态机：管理2~4人流程、发牌、压牌、无人接牌摸牌、补牌、炸弹翻倍、春天结算与自动存档恢复
 
+local Card = require("core/Card")
 local Deck = require("core/Deck")
 local Player = require("core/Player")
 local CardPattern = require("core/CardPattern")
@@ -467,12 +468,51 @@ function GameState:settleRound(winnerIdx)
         table.insert(self.bombLogs, string.format("触发【全关】（%s 一张牌未出） 倍数 x2!", table.concat(closedNames, "、")))
     end
 
+    -- 留王判定（大小王翻倍，可与其他翻倍叠加）：
+    -- 牌局结束时，若输家手中留有大王或小王，每留一张王牌翻 2 倍（留1张王翻2倍，留2张王翻4倍），且与炸弹、春天、全关叠加！
+    local baseRoundMultiplier = self.multiplier
+    local maxRoundMultiplier = baseRoundMultiplier
+    local hasJokerPenalty = false
+
+    for idx, p in ipairs(self.players) do
+        if idx ~= winnerIdx then
+            local jokers = {}
+            for _, c in ipairs(p.hand) do
+                if c.isJoker or c.suit == Card.Suit.JOKER or c.rank == 16 or c.rank == 17 then
+                    table.insert(jokers, c)
+                end
+            end
+            p.jokerCount = #jokers
+            if #jokers > 0 then
+                hasJokerPenalty = true
+                local jMult = 2 ^ (#jokers)
+                p.jokerMultiplier = jMult
+                p.finalMultiplier = baseRoundMultiplier * jMult
+                local jokerNames = {}
+                for _, jc in ipairs(jokers) do
+                    table.insert(jokerNames, jc:getName())
+                end
+                table.insert(self.bombLogs, string.format("触发【留王翻倍】（%s 手留%s） 额外翻 %d 倍 (结算 x%d)!",
+                    p.name, table.concat(jokerNames, "、"), jMult, p.finalMultiplier))
+            else
+                p.jokerMultiplier = 1
+                p.finalMultiplier = baseRoundMultiplier
+            end
+            if p.finalMultiplier > maxRoundMultiplier then
+                maxRoundMultiplier = p.finalMultiplier
+            end
+        end
+    end
+
+    self.multiplier = maxRoundMultiplier
+
     -- 计算各家输赢分数
     local totalWinScore = 0
     for idx, p in ipairs(self.players) do
         if idx ~= winnerIdx then
             local remain = p:getHandCount()
-            local penalty = remain * self.baseScore * self.multiplier
+            local pMult = p.finalMultiplier or baseRoundMultiplier
+            local penalty = remain * self.baseScore * pMult
             p.roundDeltaScore = -penalty
             p.score = p.score - penalty
             totalWinScore = totalWinScore + penalty
@@ -482,6 +522,7 @@ function GameState:settleRound(winnerIdx)
     local winner = self.players[winnerIdx]
     winner.roundDeltaScore = totalWinScore
     winner.score = winner.score + totalWinScore
+    winner.finalMultiplier = maxRoundMultiplier
 
     -- 破产保护补助：若有人积分 <= 0，自动补充 500 分以便无限接着玩
     for _, p in ipairs(self.players) do
@@ -506,7 +547,10 @@ function GameState:settleRound(winnerIdx)
     elseif self.hasClosed then
         specialText = "【全关翻倍】"
     end
-    self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（总倍数 x%d，赢得 +%d 分）",
+    if hasJokerPenalty then
+        specialText = specialText .. "【留王翻倍】"
+    end
+    self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（最高结算倍数 x%d，赢得 +%d 分）",
         self.roundNumber, winner.name, specialText, self.multiplier, totalWinScore)
 
     -- 立即持久化存档

@@ -257,7 +257,7 @@ local function BuildRulesModal()
         "4. 【百搭大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
         "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大。",
         "6. 【自动摸牌与补牌】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌，随后自由出牌；牌堆摸空默认自动补入一副新牌。",
-        "7. 【倍数、全关与春天】三炸 2 倍，四炸 4 倍，王炸 4 倍；若有玩家一张牌没出触发【全关】翻 2 倍，若其余家均一张牌没出则触发【春天】翻 4 倍！",
+        "7. 【倍数、全关、春天与留王】三炸 2 倍，四炸 4 倍，王炸 4 倍；若有玩家一张牌没出触发【全关】翻 2 倍，其余家均未出牌触发【春天】翻 4 倍；局终手里留有大小王触发【留王翻倍】（每张王翻 2 倍，两张翻 4 倍），且所有翻倍情况均可叠加！",
         "8. 【存档与连玩】对局全程自动保存积分与半局进度；单局结束后由赢家下局坐庄，支持无限局连玩。",
     }
 
@@ -526,7 +526,7 @@ local function BuildMenuView()
                     fontColor = { 241, 245, 249, 255 },
                 },
                 UI.Label {
-                    text = "翻倍机制：顺子3张起  |  连对2连起  |  无人接牌自动摸牌补牌  |  三炸x2 四炸x4 王炸x4 全关x2 春天x4",
+                    text = "翻倍机制：顺子3张起  |  连对2连起  |  无人接牌自动摸牌  |  炸弹/全关/春天/留王(大小王)均可翻倍叠加",
                     fontSize = isCompact and 10 or 12,
                     flexShrink = 1,
                     fontColor = { 148, 163, 184, 255 },
@@ -629,7 +629,8 @@ local function BuildRoundOverModal()
             end
             local cardsPreview = (#cardNames > 0) and (" [" .. table.concat(cardNames, " ") .. "]") or ""
             local shutoutTag = (p.playCount == 0) and (gameState_.isSpring and " [春天]" or " [全关]") or ""
-            remainText = "剩 " .. tostring(p:getHandCount()) .. " 张" .. shutoutTag .. cardsPreview
+            local jokerTag = (p.jokerMultiplier and p.jokerMultiplier > 1) and string.format(" [留王x%d]", p.jokerMultiplier) or ""
+            remainText = "剩 " .. tostring(p:getHandCount()) .. " 张" .. shutoutTag .. jokerTag .. cardsPreview
         end
 
         table.insert(scoreRows, UI.Panel {
@@ -658,8 +659,8 @@ local function BuildRoundOverModal()
                     fontColor = isWin and { 167, 243, 208, 255 } or { 203, 213, 225, 255 },
                 },
                 UI.Label {
-                    text = deltaStr .. " (总分:" .. tostring(p.score) .. ")",
-                    fontSize = isCompact and 12 or 14,
+                    text = deltaStr .. (isWin and "" or (" [x" .. tostring(p.finalMultiplier or gameState_.multiplier) .. "]")) .. " (总分:" .. tostring(p.score) .. ")",
+                    fontSize = isCompact and 11 or 13,
                     flexShrink = 0,
                     fontColor = isWin and { 74, 222, 128, 255 } or { 248, 113, 113, 255 },
                 },
@@ -671,7 +672,7 @@ local function BuildRoundOverModal()
     local logItems = {}
     if #gameState_.bombLogs == 0 then
         table.insert(logItems, UI.Label {
-            text = "本局无炸弹、全关与春天翻倍（基础倍数 x1）",
+            text = "本局无炸弹、全关、春天与留王翻倍（基础倍数 x1）",
             fontSize = isCompact and 11 or 12,
             flexShrink = 1,
             fontColor = { 148, 163, 184, 255 },
