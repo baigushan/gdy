@@ -1,6 +1,5 @@
 -- scripts/ui/CardView.lua
--- 扑克牌面与玩家席位 UI 渲染组件（精致高品质矢量扑克风格 + 移动端自适应布局）
--- 注意：严禁使用 MiSans 字体不支持的彩色 Emoji，统一使用矢量面板与标准扑克符号 (♠ ♥ ♣ ♦ ★ ☆ ◆ ◇ •)
+-- 扑克牌面与玩家席位 UI 渲染组件（纯净高质感排版风格 + 移动端自适应布局）
 
 local UI = require("urhox-libs/UI")
 local Card = require("core/Card")
@@ -12,7 +11,6 @@ local COLOR_RED = { 202, 34, 48, 255 }         -- 勃艮第红（红桃/方片�
 local COLOR_BLACK = { 22, 30, 46, 255 }        -- 曜石黑（黑桃/梅花）
 local COLOR_SMALL_JOKER = { 62, 54, 190, 255 } -- 皇家靛蓝（小王）
 local COLOR_BIG_JOKER = { 206, 28, 42, 255 }   -- 皇家绯红（大王）
-local COLOR_GOLD = { 218, 165, 32, 255 }       -- 香槟金
 
 -- 座位专属主题色（用于区分不同 AI 对手席位徽章）
 local SEAT_THEMES = {
@@ -21,7 +19,7 @@ local SEAT_THEMES = {
     [4] = { bg = { 19, 78, 74, 245 }, border = { 45, 212, 191, 200 }, tag = "东席" },
 }
 
--- 创建单张高品质扑克牌 UI 控件
+-- 创建单张扑克牌 UI 控件
 -- @param card Card 对象
 -- @param opts { id, isSelected, isSmall, isNewDrawn, width, height, liftOffset, onClick }
 function CardView.createCardWidget(card, opts)
@@ -37,7 +35,7 @@ function CardView.createCardWidget(card, opts)
 
     local rankFontSize = tinyCard and 8 or math.max(9, math.floor(h * 0.145))
     local suitFontSize = tinyCard and 8 or math.max(8, math.floor(h * 0.125))
-    local centerFontSize = tinyCard and 11 or math.max(12, math.floor(h * 0.21))
+    local centerFontSize = tinyCard and 11 or math.max(12, math.floor(h * 0.22))
     local bottomFontSize = tinyCard and 7 or math.max(8, math.floor(h * 0.105))
 
     local isPowerTwo = (card.rank == 15) -- 2在干瞪眼中可通压单牌/对子
@@ -78,26 +76,11 @@ function CardView.createCardWidget(card, opts)
         local badgeBg = isBig and { 254, 226, 226, 255 } or { 224, 231, 255, 255 }
 
         local jokerChildren = {
-            UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                justifyContent = "space-between",
-                alignItems = "center",
+            UI.Label {
+                text = jokerTitle,
+                fontSize = rankFontSize,
                 flexShrink = 1,
-                children = {
-                    UI.Label {
-                        text = jokerTitle,
-                        fontSize = rankFontSize,
-                        flexShrink = 1,
-                        fontColor = textColor,
-                    },
-                    UI.Label {
-                        text = isBig and "★" or "☆",
-                        fontSize = bottomFontSize,
-                        flexShrink = 1,
-                        fontColor = COLOR_GOLD,
-                    },
-                }
+                fontColor = textColor,
             },
             UI.Panel {
                 paddingHorizontal = tinyCard and 2 or 5,
@@ -158,21 +141,13 @@ function CardView.createCardWidget(card, opts)
     local rankStr = Card.RankNames[card.rank] or tostring(card.rank)
     local suitStr = Card.SuitNames[card.suit] or ""
 
-    -- 中央花色底纹徽章光圈色
-    local centerBadgeBg = card.isRed
-        and { 252, 228, 230, isSelected and 155 or 95 }
-        or { 226, 232, 240, isSelected and 165 or 105 }
-    if isPowerTwo then
-        centerBadgeBg = { 254, 240, 195, 185 }
-    end
-
     local bottomTagText = rankStr
     local bottomTagColor = { textColor[1], textColor[2], textColor[3], 170 }
     if isNewDrawn then
         bottomTagText = "新摸"
         bottomTagColor = { 16, 185, 129, 255 }
     elseif isPowerTwo and not tinyCard then
-        bottomTagText = "★通压"
+        bottomTagText = "通压"
         bottomTagColor = { 180, 83, 9, 235 }
     end
 
@@ -198,30 +173,19 @@ function CardView.createCardWidget(card, opts)
                 },
             }
         },
-        -- 中央大花色徽章
+        -- 中央花色
         UI.Panel {
             width = "100%",
             alignItems = "center",
             justifyContent = "center",
             flexShrink = 1,
             children = {
-                UI.Panel {
-                    paddingHorizontal = tinyCard and 2 or 6,
-                    paddingVertical = 0,
-                    backgroundColor = centerBadgeBg,
-                    borderRadius = 8,
-                    alignItems = "center",
-                    justifyContent = "center",
+                UI.Label {
+                    text = suitStr,
+                    fontSize = centerFontSize,
                     flexShrink = 1,
-                    children = {
-                        UI.Label {
-                            text = suitStr,
-                            fontSize = centerFontSize,
-                            flexShrink = 1,
-                            fontColor = textColor,
-                        },
-                    }
-                }
+                    fontColor = textColor,
+                },
             }
         },
     }
@@ -261,7 +225,7 @@ function CardView.createCardWidget(card, opts)
     }
 end
 
--- 创建精致 AI 对手席位面板（矢量徽章、微型牌背计数与状态胶囊，自适应移动端宽度与高度）
+-- 创建 AI 对手席位面板（纯文字徽章排版，自适应移动端宽度与高度）
 function CardView.createOpponentWidget(player, isCurrentTurn, opts)
     opts = opts or {}
     local isCompact = opts.isCompact or false
@@ -273,25 +237,25 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
         or (isLowCards and { 239, 68, 68, 215 } or { 71, 85, 105, 185 })
     local bgColor = isCurrentTurn and { 18, 56, 43, 245 } or { 11, 22, 36, 232 }
 
-    -- 状态标签文本与颜色（纯矢量几何符号，零缺失字符）
-    local actionText = "• 待命"
+    -- 状态标签文本与颜色（纯文字，无任何特殊图标）
+    local actionText = "待命"
     local actionBg = { 30, 41, 59, 200 }
     local actionColor = { 148, 163, 184, 255 }
 
     if isCurrentTurn then
-        actionText = "◆ 思考中"
+        actionText = "思考中..."
         actionBg = { 218, 165, 32, 240 }
         actionColor = { 15, 23, 42, 255 }
     elseif player.lastAction == "PASS" then
-        actionText = "✕ 不出"
+        actionText = "不出"
         actionBg = { 51, 65, 85, 230 }
         actionColor = { 203, 213, 225, 255 }
     elseif player.lastAction == "DRAW" then
-        actionText = "◆ 补牌+1"
+        actionText = "补牌+1"
         actionBg = { 14, 116, 144, 235 }
         actionColor = { 224, 242, 254, 255 }
     elseif player.lastAction == "PLAY" and player.lastPatternDesc ~= "" then
-        actionText = "▶ " .. player.lastPatternDesc
+        actionText = player.lastPatternDesc
         actionBg = { 21, 128, 61, 235 }
         actionColor = { 240, 253, 244, 255 }
     end
@@ -357,7 +321,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             flexShrink = 0,
             children = {
                 UI.Label {
-                    text = (isLowCards and "★余" or "♠余") .. tostring(handCount) .. "张",
+                    text = "余" .. tostring(handCount) .. "张",
                     fontSize = isCompact and 10 or 11,
                     fontColor = { 255, 255, 255, 255 },
                 }
@@ -385,7 +349,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             gap = 4,
             children = {
                 UI.Label {
-                    text = "◆ 积分 " .. tostring(player.score),
+                    text = "积分 " .. tostring(player.score),
                     fontSize = isCompact and 10 or 11,
                     flexShrink = 1,
                     fontColor = { 234, 198, 118, 235 },
