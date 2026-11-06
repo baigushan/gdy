@@ -1,5 +1,5 @@
 -- ============================================================================
--- 干瞪眼 (Stare-and-Wait Poker) - 主入口、存档管理与多局连玩 UI 系统
+-- 干瞪眼 (Stare-and-Wait Poker) - 豪华牌桌 UI、自动存档与多局连玩系统
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
@@ -48,21 +48,55 @@ local function GetViewportMetrics()
     }
 end
 
--- 创建紧凑型操作按钮（移动端与桌面端自适应尺寸，高度恒定不撑破布局）
+-- 创建精致紧凑型操作按钮（支持多种视觉主题，移动端与桌面端高度恒定不撑破布局）
 local function CreateCompactButton(opts)
-    local isPrimary = (opts.variant == "primary")
+    local variant = opts.variant or "secondary"
     local isCompact = opts.isCompact or false
-    local bgColor = isPrimary and { 234, 179, 8, 245 } or { 30, 41, 59, 235 }
-    local borderColor = isPrimary and { 254, 240, 138, 255 } or { 100, 116, 139, 200 }
-    local textColor = isPrimary and { 15, 23, 42, 255 } or { 241, 245, 249, 255 }
+
+    local bgColor = { 30, 41, 59, 235 }
+    local borderColor = { 100, 116, 139, 200 }
+    local textColor = { 241, 245, 249, 255 }
+    local borderW = 1
+
+    if variant == "primary" then
+        -- 皇家鎏金主按钮（出牌/开局/继续）
+        bgColor = { 234, 179, 8, 248 }
+        borderColor = { 254, 249, 195, 255 }
+        textColor = { 15, 23, 42, 255 }
+        borderW = 1.5
+    elseif variant == "success" then
+        -- 翡翠绿高亮按钮（继续未完对局）
+        bgColor = { 16, 185, 129, 240 }
+        borderColor = { 167, 243, 208, 245 }
+        textColor = { 6, 24, 18, 255 }
+        borderW = 1.5
+    elseif variant == "warning" then
+        -- 琥珀暖光按钮（智能提示）
+        bgColor = { 120, 53, 15, 235 }
+        borderColor = { 251, 191, 36, 220 }
+        textColor = { 254, 243, 199, 255 }
+        borderW = 1.2
+    elseif variant == "info" then
+        -- 深海青蓝按钮（重选）
+        bgColor = { 22, 78, 99, 230 }
+        borderColor = { 56, 189, 248, 190 }
+        textColor = { 224, 242, 254, 255 }
+        borderW = 1
+    elseif variant == "danger" then
+        -- 绯红警示按钮
+        bgColor = { 153, 27, 27, 230 }
+        borderColor = { 252, 165, 165, 200 }
+        textColor = { 254, 226, 226, 255 }
+        borderW = 1
+    end
 
     return UI.Panel {
         id = opts.id,
         height = opts.height or (isCompact and 30 or 34),
         paddingHorizontal = opts.paddingHorizontal or (isCompact and 12 or 16),
         backgroundColor = bgColor,
-        borderRadius = isCompact and 6 or 8,
-        borderWidth = isPrimary and 1.5 or 1,
+        borderRadius = isCompact and 7 or 9,
+        borderWidth = borderW,
         borderColor = borderColor,
         justifyContent = "center",
         alignItems = "center",
@@ -158,11 +192,11 @@ local function GetBeatRequirementHint(targetPattern)
     end
 
     if targetPattern.type == CardPattern.Type.ROCKET then
-        return "王炸无敌！"
+        return "👑 王炸无敌！无人可压"
     end
 
     if targetPattern.isBomb then
-        return "需更大的同级炸弹或更高星级炸弹压牌"
+        return "💥 需更大的同级炸弹或更高星级炸弹压牌"
     end
 
     local nextRank = targetPattern.mainRank + 1
@@ -172,7 +206,7 @@ local function GetBeatRequirementHint(targetPattern)
         elseif nextRank == 15 then
             return "需【单张2】或【炸弹】压牌"
         else
-            return "单张2已是最大，仅【炸弹】可压"
+            return "单张2已是最大单牌，仅【炸弹】可压"
         end
     elseif targetPattern.type == CardPattern.Type.PAIR then
         if nextRank < 15 then
@@ -180,7 +214,7 @@ local function GetBeatRequirementHint(targetPattern)
         elseif nextRank == 15 then
             return "需【对2】或【炸弹】压牌"
         else
-            return "对2已是最大，仅【炸弹】可压"
+            return "对2已是最大对子，仅【炸弹】可压"
         end
     elseif targetPattern.type == CardPattern.Type.STRAIGHT then
         local nextEnd = targetPattern.maxRank + 1
@@ -205,7 +239,7 @@ local function GetBeatRequirementHint(targetPattern)
 end
 
 -- ============================================================================
--- 界面构建：规则弹窗
+-- 界面构建：规则说明弹窗
 -- ============================================================================
 
 local function BuildRulesModal()
@@ -213,22 +247,26 @@ local function BuildRulesModal()
         return nil
     end
 
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+
     local rulesList = {
-        "1. 【人数与发牌】支持 2~4 人，一副牌 54 张；开局庄家发 6 张，闲家各发 5 张。",
-        "2. 【严格大1点与2通压】普通牌压牌需牌型相同且点数正好大 1 点；特殊的 2 可通压同类牌（单张 2 可压任意单牌，对 2 可压任意对子）。",
+        "1. 【人数与发牌】支持 2~4 人同台竞技，一副牌 54 张；开局庄家发 6 张，闲家各发 5 张。",
+        "2. 【大1点与2通压】普通牌压牌需牌型相同且点数严格大 1 点；特殊的 2 可通压同类牌（单张 2 通压任意单牌，对 2 通压任意对子）。",
         "3. 【基础牌型】单牌、对子、顺子（最少 3 张连续，2 不进顺子）、连对（最少 2 连对，2 不进连对）。",
-        "4. 【万能大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
-        "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大即可。",
-        "6. 【自动摸牌与补牌】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌，随后由该玩家自由出牌；牌堆摸完默认自动补入一副新牌。",
+        "4. 【百搭大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
+        "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大。",
+        "6. 【自动摸牌与补牌】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌，随后自由出牌；牌堆摸空默认自动补入一副新牌。",
         "7. 【倍数与春天】三炸翻 2 倍，四炸翻 4 倍，王炸翻 4 倍；一家出完牌而其余家未出一张牌则触发【春天】额外翻 2 倍！",
-        "8. 【存档与连玩】每局结束或出牌过程均自动保存进度与积分；单局结束后由赢家下一局坐庄，可无限局接着玩。",
+        "8. 【存档与连玩】对局全程自动保存积分与半局进度；单局结束后由赢家下局坐庄，支持无限局连玩。",
     }
 
     local ruleLabels = {}
     for _, line in ipairs(rulesList) do
         table.insert(ruleLabels, UI.Label {
             text = line,
-            fontSize = 13,
+            fontSize = isCompact and 11 or 13,
+            flexShrink = 1,
             fontColor = { 226, 232, 240, 255 },
         })
     end
@@ -239,40 +277,59 @@ local function BuildRulesModal()
         left = 0,
         right = 0,
         bottom = 0,
-        backgroundColor = { 0, 0, 0, 185 },
+        backgroundColor = { 4, 12, 10, 205 },
         justifyContent = "center",
         alignItems = "center",
         pointerEvents = "auto",
         children = {
             UI.Panel {
-                width = "88%",
+                width = "90%",
                 maxWidth = 640,
-                padding = 24,
-                gap = 12,
-                backgroundColor = { 15, 23, 42, 250 },
+                padding = isCompact and 14 or 22,
+                gap = isCompact and 8 or 12,
+                backgroundColor = { 13, 27, 42, 250 },
                 borderRadius = 16,
-                borderWidth = 1.5,
-                borderColor = { 234, 179, 8, 200 },
+                borderWidth = 2,
+                borderColor = { 234, 179, 8, 220 },
                 children = {
-                    UI.Label {
-                        text = "干瞪眼 (Stare-and-Wait Poker) 规则说明",
-                        fontSize = 20,
-                        fontColor = { 250, 204, 21, 255 },
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        justifyContent = "space-between",
+                        alignItems = "center",
+                        children = {
+                            UI.Label {
+                                text = "📖 干瞪眼 (Stare-and-Wait Poker) 玩法规则",
+                                fontSize = isCompact and 15 or 19,
+                                flexShrink = 1,
+                                fontColor = { 250, 204, 21, 255 },
+                            },
+                            UI.Label {
+                                text = "♠ ♥ ♣ ♦",
+                                fontSize = isCompact and 12 or 14,
+                                fontColor = { 248, 113, 113, 220 },
+                            },
+                        }
                     },
                     UI.Panel {
-                        gap = 8,
-                        marginVertical = 6,
+                        width = "100%",
+                        padding = isCompact and 8 or 12,
+                        backgroundColor = { 20, 38, 56, 200 },
+                        borderRadius = 10,
+                        gap = isCompact and 4 or 7,
                         children = ruleLabels,
                     },
-                    UI.Button {
-                        text = "我知道了",
+                    CreateCompactButton({
+                        text = "我知道了 · 返回牌局",
                         variant = "primary",
-                        alignSelf = "center",
+                        isCompact = isCompact,
+                        height = isCompact and 30 or 36,
+                        paddingHorizontal = 24,
                         onClick = function()
                             showRulesModal_ = false
                             RequestRebuild()
                         end,
-                    },
+                    }),
                 }
             }
         }
@@ -280,21 +337,32 @@ local function BuildRulesModal()
 end
 
 -- ============================================================================
--- 界面构建：开局人数选择与存档继续菜单
+-- 界面构建：豪华大厅主菜单（人数选择、战绩档案与存档继续）
 -- ============================================================================
 
 local function BuildMenuView()
-    local function createCountOption(count, title, subtitle)
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+    local isShort = vp.isShort
+
+    local function createCountOption(count, badge, title, subtitle)
         local isSelected = (gameState_.playerCount == count)
+        local bg = isSelected and { 18, 78, 52, 245 } or { 20, 33, 51, 225 }
+        local border = isSelected and { 250, 204, 21, 255 } or { 71, 85, 105, 170 }
+        local badgeBg = isSelected and { 234, 179, 8, 255 } or { 51, 65, 85, 220 }
+        local badgeTextCol = isSelected and { 15, 23, 42, 255 } or { 203, 213, 225, 255 }
+
         return UI.Panel {
-            width = 150,
+            flex = 1,
             flexShrink = 1,
-            padding = 12,
-            gap = 4,
-            backgroundColor = isSelected and { 22, 101, 52, 240 } or { 30, 41, 59, 220 },
-            borderRadius = 12,
+            maxWidth = isCompact and 165 or 190,
+            paddingHorizontal = isCompact and 8 or 14,
+            paddingVertical = isCompact and 7 or 12,
+            gap = isCompact and 3 or 5,
+            backgroundColor = bg,
+            borderRadius = isCompact and 10 or 14,
             borderWidth = isSelected and 2.5 or 1,
-            borderColor = isSelected and { 250, 204, 21, 255 } or { 100, 116, 139, 160 },
+            borderColor = border,
             alignItems = "center",
             onClick = function()
                 gameState_:setupPlayers(count)
@@ -302,15 +370,32 @@ local function BuildMenuView()
                 RequestRebuild()
             end,
             children = {
+                UI.Panel {
+                    paddingHorizontal = isCompact and 6 or 8,
+                    paddingVertical = 1,
+                    backgroundColor = badgeBg,
+                    borderRadius = 6,
+                    flexShrink = 1,
+                    children = {
+                        UI.Label {
+                            text = badge,
+                            fontSize = isCompact and 10 or 11,
+                            flexShrink = 1,
+                            fontColor = badgeTextCol,
+                        }
+                    }
+                },
                 UI.Label {
                     text = title,
-                    fontSize = 17,
-                    fontColor = isSelected and { 250, 204, 21, 255 } or { 248, 250, 252, 255 },
+                    fontSize = isCompact and 14 or 17,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
                 },
                 UI.Label {
                     text = subtitle,
-                    fontSize = 12,
-                    fontColor = { 203, 213, 225, 220 },
+                    fontSize = isCompact and 10 or 12,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
                 },
             }
         }
@@ -321,57 +406,66 @@ local function BuildMenuView()
     local nextRoundNum = (gameState_.totalRounds or 0) + 1
     local hasActiveSnap = gameState_:hasSavedActiveRound()
 
-    -- 存档战绩信息栏
+    -- 存档战绩档案栏
     local saveStatsBar = UI.Panel {
         width = "100%",
-        paddingHorizontal = 14,
-        paddingVertical = 10,
-        backgroundColor = { 20, 83, 45, 160 },
+        paddingHorizontal = isCompact and 10 or 16,
+        paddingVertical = isCompact and 6 or 10,
+        backgroundColor = { 12, 54, 38, 210 },
         borderRadius = 10,
         borderWidth = 1,
-        borderColor = { 74, 222, 128, 100 },
+        borderColor = { 52, 211, 153, 120 },
         flexDirection = "row",
         justifyContent = "space-between",
         alignItems = "center",
-        flexWrap = "wrap",
         gap = 8,
         children = {
             UI.Label {
-                text = string.format("💾 存档战绩 | 积分:%d | 局数:%d | 胜场:%d | 最高倍数:x%d",
+                text = string.format("🏆 战绩档案  |  💰 积分: %d  |  🀄 局数: %d  |  👑 胜场: %d  |  🔥 最高倍数: x%d",
                     currentScore, gameState_.totalRounds or 0, gameState_.humanWins or 0, gameState_.maxMultiplier or 1),
-                fontSize = 13,
+                fontSize = isCompact and 11 or 13,
                 flexShrink = 1,
-                fontColor = { 187, 247, 208, 255 },
+                fontColor = { 209, 250, 229, 255 },
             },
-            UI.Button {
+            CreateCompactButton({
                 text = "重置存档",
-                variant = "secondary",
+                variant = "danger",
+                isCompact = true,
+                height = isCompact and 24 or 28,
+                paddingHorizontal = isCompact and 8 or 12,
+                fontSize = isCompact and 10 or 12,
                 onClick = function()
                     SaveManager.clearSave(gameState_)
-                    ShowFeedback("存档与积分已重置为初始状态")
+                    ShowFeedback("存档与积分已重置为初始 1000 分状态")
                     RequestRebuild()
                 end,
-            },
+            }),
         }
     }
 
     -- 底部操作按钮组
     local menuActionButtons = {
-        UI.Button {
-            text = "查看规则",
+        CreateCompactButton({
+            text = "📖 玩法规则",
             variant = "secondary",
+            isCompact = isCompact,
+            height = isCompact and 32 or 38,
+            paddingHorizontal = isCompact and 14 or 20,
             onClick = function()
                 showRulesModal_ = true
                 RequestRebuild()
             end,
-        },
+        }),
     }
 
     if hasActiveSnap then
         local snap = gameState_.savedActiveRound
-        table.insert(menuActionButtons, UI.Button {
-            text = string.format("继续未完对局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
-            variant = "primary",
+        table.insert(menuActionButtons, CreateCompactButton({
+            text = string.format("▶ 继续未完对局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
+            variant = "success",
+            isCompact = isCompact,
+            height = isCompact and 32 or 38,
+            paddingHorizontal = isCompact and 14 or 20,
             onClick = function()
                 if gameState_:resumeActiveRound() then
                     hideRoundOverModal_ = false
@@ -380,97 +474,118 @@ local function BuildMenuView()
                     RequestRebuild()
                 end
             end,
-        })
+        }))
     end
 
     local startBtnLabel = (gameState_.totalRounds > 0)
-        and string.format("开始第 %d 局 (%d人)", nextRoundNum, gameState_.playerCount)
-        or string.format("立即开局 (%d人)", gameState_.playerCount)
+        and string.format("✨ 开始第 %d 局 (%d人桌)", nextRoundNum, gameState_.playerCount)
+        or string.format("✨ 立即发牌开局 (%d人桌)", gameState_.playerCount)
 
-    table.insert(menuActionButtons, UI.Button {
+    table.insert(menuActionButtons, CreateCompactButton({
         text = startBtnLabel,
         variant = "primary",
+        isCompact = isCompact,
+        height = isCompact and 32 or 38,
+        paddingHorizontal = isCompact and 18 or 26,
         onClick = function()
             gameState_:setupPlayers(gameState_.playerCount)
             StartNextRoundNow()
         end,
-    })
+    }))
 
     local cardChildren = {
-        UI.Label {
-            text = "干 瞪 眼",
-            fontSize = 32,
-            fontColor = { 250, 204, 21, 255 },
-        },
-        UI.Label {
-            text = "Stare-and-Wait Poker · 支持自动存档与多局连玩",
-            fontSize = 13,
-            fontColor = { 148, 163, 184, 255 },
-        },
-        saveStatsBar,
+        -- 顶部装饰铭牌
         UI.Panel {
-            width = "100%",
-            padding = 12,
-            backgroundColor = { 30, 41, 59, 180 },
-            borderRadius = 10,
-            gap = 4,
+            paddingHorizontal = 12,
+            paddingVertical = 2,
+            backgroundColor = { 30, 58, 47, 220 },
+            borderRadius = 12,
+            borderWidth = 1,
+            borderColor = { 234, 179, 8, 130 },
             children = {
                 UI.Label {
-                    text = "核心规则：庄6闲5 | 压牌点数大1点（2可通压任意单牌/22通压任意对子） | 大小王百搭",
-                    fontSize = 13,
-                    fontColor = { 226, 232, 240, 255 },
+                    text = "♠ ♥   STARE-AND-WAIT POKER · 经典扑克竞技   ♣ ♦",
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 253, 224, 71, 230 },
+                }
+            }
+        },
+        UI.Label {
+            text = "干  瞪  眼",
+            fontSize = isShort and 22 or (isCompact and 26 or 34),
+            fontColor = { 250, 204, 21, 255 },
+        },
+        saveStatsBar,
+    }
+
+    if not isShort then
+        table.insert(cardChildren, UI.Panel {
+            width = "100%",
+            paddingHorizontal = isCompact and 10 or 14,
+            paddingVertical = isCompact and 6 or 10,
+            backgroundColor = { 20, 34, 52, 200 },
+            borderRadius = 10,
+            borderWidth = 1,
+            borderColor = { 100, 116, 139, 100 },
+            gap = 3,
+            children = {
+                UI.Label {
+                    text = "⚡ 核心法则：庄6闲5  |  压牌点数严格大1点（王牌 2 通压单张 / 对2 通压对子）  |  大小王百搭",
+                    fontSize = isCompact and 11 or 12,
+                    flexShrink = 1,
+                    fontColor = { 241, 245, 249, 255 },
                 },
                 UI.Label {
-                    text = "特色机制：顺子3张起、连对2连起 | 牌堆摸空自动补牌 | 三炸x2 四炸x4 王炸x4 春天x2",
-                    fontSize = 12,
+                    text = "🔥 刺激翻倍：顺子3张起 · 连对2连起 · 无人接牌自动摸牌补牌 · 三炸x2 四炸x4 王炸x4 春天x2",
+                    fontSize = isCompact and 10 or 12,
+                    flexShrink = 1,
                     fontColor = { 148, 163, 184, 255 },
                 },
             }
-        },
-        UI.Label {
-            text = "选择对局人数（不同人数模式各自独立保存积分）：",
-            fontSize = 14,
-            fontColor = { 241, 245, 249, 255 },
-        },
-        UI.Panel {
-            flexDirection = "row",
-            gap = 14,
-            justifyContent = "center",
-            flexWrap = "wrap",
-            children = {
-                createCountOption(2, "2 人对决", "1 玩家 + 1 电脑"),
-                createCountOption(3, "3 人经典", "1 玩家 + 2 电脑"),
-                createCountOption(4, "4 人满桌", "1 玩家 + 3 电脑"),
-            }
-        },
-        UI.Panel {
-            flexDirection = "row",
-            gap = 12,
-            marginTop = 4,
-            flexWrap = "wrap",
-            justifyContent = "center",
-            children = menuActionButtons,
-        },
-    }
+        })
+    end
+
+    table.insert(cardChildren, UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = isCompact and 8 or 14,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            createCountOption(2, "⚡ 节奏最快", "2 人对决", "1 玩家 vs 1 电脑"),
+            createCountOption(3, "👑 经典推荐", "3 人牌局", "1 玩家 vs 2 电脑"),
+            createCountOption(4, "🔥 热闹翻倍", "4 人满桌", "1 玩家 vs 3 电脑"),
+        }
+    })
+
+    table.insert(cardChildren, UI.Panel {
+        flexDirection = "row",
+        gap = isCompact and 8 or 12,
+        marginTop = 2,
+        justifyContent = "center",
+        alignItems = "center",
+        children = menuActionButtons,
+    })
 
     if feedbackMsg_ ~= "" then
         table.insert(cardChildren, UI.Label {
             text = feedbackMsg_,
-            fontSize = 13,
+            fontSize = isCompact and 11 or 13,
             fontColor = { 74, 222, 128, 255 },
         })
     end
 
     local menuChildren = {
         UI.Panel {
-            width = "92%",
-            maxWidth = 640,
-            padding = 24,
-            gap = 14,
-            backgroundColor = { 15, 23, 42, 235 },
-            borderRadius = 20,
-            borderWidth = 1.5,
-            borderColor = { 234, 179, 8, 180 },
+            width = "94%",
+            maxWidth = 650,
+            paddingHorizontal = isCompact and 14 or 24,
+            paddingVertical = isShort and 10 or (isCompact and 14 or 22),
+            gap = isShort and 6 or (isCompact and 9 or 13),
+            backgroundColor = { 11, 24, 38, 242 },
+            borderRadius = isCompact and 16 or 22,
+            borderWidth = 2,
+            borderColor = { 234, 179, 8, 200 },
             alignItems = "center",
             children = cardChildren,
         }
@@ -485,22 +600,25 @@ local function BuildMenuView()
         width = "100%",
         height = "100%",
         pointerEvents = "box-none",
-        backgroundColor = { 13, 46, 36, 255 },
+        backgroundColor = { 9, 36, 27, 255 },
         justifyContent = "center",
         alignItems = "center",
-        padding = 20,
+        padding = isCompact and 8 or 18,
         children = menuChildren,
     }
 end
 
 -- ============================================================================
--- 界面构建：本局结算弹窗（支持一键接着玩下一局或查看牌面）
+-- 界面构建：本局结算弹窗（支持一键接着玩下一局或收起查看底牌）
 -- ============================================================================
 
 local function BuildRoundOverModal()
     if gameState_.phase ~= GameState.Phase.ROUND_OVER or hideRoundOverModal_ then
         return nil
     end
+
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
 
     local winner = gameState_.players[gameState_.winnerIdx]
     local isHumanWin = (gameState_.winnerIdx == 1)
@@ -513,7 +631,7 @@ local function BuildRoundOverModal()
         local deltaStr = (p.roundDeltaScore >= 0) and ("+" .. tostring(p.roundDeltaScore)) or tostring(p.roundDeltaScore)
 
         -- 拼接输家剩余手牌内容预览
-        local remainText = "出完获胜! (下局坐庄)"
+        local remainText = "👑 出完获胜 (下局坐庄)"
         if not isWin then
             local cardNames = {}
             for _, c in ipairs(p.hand) do
@@ -528,24 +646,30 @@ local function BuildRoundOverModal()
             flexDirection = "row",
             justifyContent = "space-between",
             alignItems = "center",
-            paddingHorizontal = 12,
-            paddingVertical = 8,
-            backgroundColor = isWin and { 22, 101, 52, 180 } or { 30, 41, 59, 180 },
+            paddingHorizontal = isCompact and 8 or 12,
+            paddingVertical = isCompact and 5 or 8,
+            backgroundColor = isWin and { 18, 83, 52, 210 } or { 24, 36, 54, 200 },
             borderRadius = 8,
+            borderWidth = 1,
+            borderColor = isWin and { 74, 222, 128, 160 } or { 71, 85, 105, 120 },
+            gap = 6,
             children = {
                 UI.Label {
-                    text = p.name .. (p.isDealer and " [本局庄]" or ""),
-                    fontSize = 14,
-                    fontColor = { 248, 250, 252, 255 },
+                    text = p.name .. (p.isDealer and " [庄]" or ""),
+                    fontSize = isCompact and 12 or 14,
+                    flexShrink = 0,
+                    fontColor = isWin and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
                 },
                 UI.Label {
                     text = remainText,
-                    fontSize = 12,
-                    fontColor = isWin and { 250, 204, 21, 255 } or { 203, 213, 225, 255 },
+                    fontSize = isCompact and 11 or 12,
+                    flexShrink = 1,
+                    fontColor = isWin and { 167, 243, 208, 255 } or { 203, 213, 225, 255 },
                 },
                 UI.Label {
-                    text = deltaStr .. " (总分:" .. tostring(p.score) .. ")",
-                    fontSize = 14,
+                    text = deltaStr .. " (总:" .. tostring(p.score) .. ")",
+                    fontSize = isCompact and 12 or 14,
+                    flexShrink = 0,
                     fontColor = isWin and { 74, 222, 128, 255 } or { 248, 113, 113, 255 },
                 },
             }
@@ -556,15 +680,17 @@ local function BuildRoundOverModal()
     local logItems = {}
     if #gameState_.bombLogs == 0 then
         table.insert(logItems, UI.Label {
-            text = "本局无炸弹与春天翻倍（基础倍数 x1）",
-            fontSize = 12,
+            text = "• 本局无炸弹与春天翻倍（基础倍数 x1）",
+            fontSize = isCompact and 11 or 12,
+            flexShrink = 1,
             fontColor = { 148, 163, 184, 255 },
         })
     else
         for _, logText in ipairs(gameState_.bombLogs) do
             table.insert(logItems, UI.Label {
-                text = "• " .. logText,
-                fontSize = 12,
+                text = "💥 " .. logText,
+                fontSize = isCompact and 11 or 12,
+                flexShrink = 1,
                 fontColor = { 253, 224, 71, 255 },
             })
         end
@@ -576,7 +702,7 @@ local function BuildRoundOverModal()
         left = 0,
         right = 0,
         bottom = 0,
-        backgroundColor = { 0, 0, 0, 190 },
+        backgroundColor = { 4, 12, 10, 200 },
         justifyContent = "center",
         alignItems = "center",
         pointerEvents = "auto",
@@ -584,9 +710,9 @@ local function BuildRoundOverModal()
             UI.Panel {
                 width = "92%",
                 maxWidth = 580,
-                padding = 24,
-                gap = 12,
-                backgroundColor = { 15, 23, 42, 250 },
+                padding = isCompact and 14 or 22,
+                gap = isCompact and 7 or 11,
+                backgroundColor = { 11, 24, 38, 250 },
                 borderRadius = 18,
                 borderWidth = 2,
                 borderColor = isHumanWin and { 250, 204, 21, 255 } or { 100, 116, 139, 220 },
@@ -594,62 +720,80 @@ local function BuildRoundOverModal()
                 children = {
                     UI.Label {
                         text = isHumanWin
-                            and string.format("🎉 第 %d 局 恭喜获胜！", gameState_.roundNumber)
-                            or string.format("第 %d 局结束 - %s 获胜", gameState_.roundNumber, winner.name),
-                        fontSize = 22,
+                            and string.format("🏆 第 %d 局 · 恭喜大获全胜！", gameState_.roundNumber)
+                            or string.format("📋 第 %d 局结算 · %s 获胜", gameState_.roundNumber, winner.name),
+                        fontSize = isCompact and 17 or 22,
+                        flexShrink = 1,
                         fontColor = isHumanWin and { 250, 204, 21, 255 } or { 248, 250, 252, 255 },
                     },
-                    UI.Label {
-                        text = string.format("本局总倍数: x%d  |  底分: %d分/张  |  💾 积分与进度已自动存档",
-                            gameState_.multiplier, gameState_.baseScore),
-                        fontSize = 13,
-                        fontColor = { 56, 189, 248, 255 },
+                    UI.Panel {
+                        paddingHorizontal = 12,
+                        paddingVertical = 3,
+                        backgroundColor = { 20, 54, 42, 200 },
+                        borderRadius = 8,
+                        borderWidth = 1,
+                        borderColor = { 52, 211, 153, 120 },
+                        children = {
+                            UI.Label {
+                                text = string.format("🔥 总倍数: x%d   |   底分: %d分/张   |   💾 战绩已自动存档",
+                                    gameState_.multiplier, gameState_.baseScore),
+                                fontSize = isCompact and 11 or 12,
+                                flexShrink = 1,
+                                fontColor = { 167, 243, 208, 255 },
+                            },
+                        }
                     },
                     UI.Panel {
                         width = "100%",
-                        padding = 10,
-                        backgroundColor = { 30, 41, 59, 140 },
+                        padding = isCompact and 7 or 10,
+                        backgroundColor = { 22, 34, 52, 170 },
                         borderRadius = 8,
-                        gap = 4,
+                        gap = 3,
                         children = logItems,
                     },
                     UI.Panel {
                         width = "100%",
-                        gap = 6,
+                        gap = isCompact and 4 or 6,
                         children = scoreRows,
                     },
                     UI.Panel {
                         flexDirection = "row",
-                        gap = 12,
-                        marginTop = 8,
-                        flexWrap = "wrap",
+                        gap = isCompact and 8 or 12,
+                        marginTop = 4,
                         justifyContent = "center",
+                        alignItems = "center",
                         children = {
-                            UI.Button {
-                                text = "返回主菜单",
+                            CreateCompactButton({
+                                text = "🏠 返回大厅",
                                 variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
                                 onClick = function()
                                     hideRoundOverModal_ = false
                                     gameState_.phase = GameState.Phase.MENU
                                     SaveManager.save(gameState_)
                                     RequestRebuild()
                                 end,
-                            },
-                            UI.Button {
-                                text = "查看桌面底牌",
-                                variant = "secondary",
+                            }),
+                            CreateCompactButton({
+                                text = "👁 查看牌桌",
+                                variant = "info",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
                                 onClick = function()
                                     hideRoundOverModal_ = true
                                     RequestRebuild()
                                 end,
-                            },
-                            UI.Button {
-                                text = string.format("继续下一局 (第%d局)", nextRoundNum),
+                            }),
+                            CreateCompactButton({
+                                text = string.format("✨ 继续下一局 (第%d局)", nextRoundNum),
                                 variant = "primary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
                                 onClick = function()
                                     StartNextRoundNow()
                                 end,
-                            },
+                            }),
                         }
                     },
                 }
@@ -659,7 +803,7 @@ local function BuildRoundOverModal()
 end
 
 -- ============================================================================
--- 界面构建：牌桌主界面
+-- 界面构建：豪华墨绿绒布牌桌主界面（全分辨率与移动端自适应）
 -- ============================================================================
 
 local function BuildTableView()
@@ -674,24 +818,38 @@ local function BuildTableView()
     local targetPattern = gameState_.tablePlay and gameState_.tablePlay.pattern or nil
     local nextRoundNum = (gameState_.totalRounds or 0) + 1
 
-    -- 1. 顶部信息栏（固定单行紧凑高度，不随回合变化而换行）
-    local deckText = "余牌:" .. tostring(gameState_.deck:count()) .. "张"
+    -- 1. 顶部皇家信息导航栏（固定单行紧凑高度，不随回合变化而换行）
+    local deckText = "🂠 牌堆:" .. tostring(gameState_.deck:count()) .. "张"
     if gameState_.replenishCount > 0 then
         deckText = deckText .. "(补" .. tostring(gameState_.replenishCount) .. "副)"
     end
 
+    local isHighMult = (gameState_.multiplier > 1)
     local topBarLeftChildren = {
-        UI.Label {
-            text = string.format("干瞪眼·第%d局(%d人)", gameState_.roundNumber or 1, gameState_.playerCount),
-            fontSize = isCompact and 13 or 15,
+        UI.Panel {
+            paddingHorizontal = isCompact and 7 or 10,
+            paddingVertical = isCompact and 2 or 3,
+            backgroundColor = { 30, 58, 47, 230 },
+            borderRadius = 6,
+            borderWidth = 1,
+            borderColor = { 234, 179, 8, 150 },
             flexShrink = 1,
-            fontColor = { 250, 204, 21, 255 },
+            children = {
+                UI.Label {
+                    text = string.format("🀄 第%d局 · %d人桌", gameState_.roundNumber or 1, gameState_.playerCount),
+                    fontSize = isCompact and 12 or 14,
+                    flexShrink = 1,
+                    fontColor = { 250, 204, 21, 255 },
+                }
+            }
         },
         UI.Panel {
             paddingHorizontal = isCompact and 6 or 10,
             paddingVertical = isCompact and 2 or 3,
-            backgroundColor = { 30, 41, 59, 220 },
-            borderRadius = 5,
+            backgroundColor = { 17, 36, 56, 230 },
+            borderRadius = 6,
+            borderWidth = 1,
+            borderColor = { 56, 189, 248, 130 },
             flexShrink = 1,
             children = {
                 UI.Label {
@@ -705,12 +863,14 @@ local function BuildTableView()
         UI.Panel {
             paddingHorizontal = isCompact and 6 or 10,
             paddingVertical = isCompact and 2 or 3,
-            backgroundColor = (gameState_.multiplier > 1) and { 185, 28, 28, 230 } or { 30, 41, 59, 220 },
-            borderRadius = 5,
+            backgroundColor = isHighMult and { 153, 27, 27, 240 } or { 30, 41, 59, 220 },
+            borderRadius = 6,
+            borderWidth = 1,
+            borderColor = isHighMult and { 251, 191, 36, 220 } or { 100, 116, 139, 140 },
             flexShrink = 1,
             children = {
                 UI.Label {
-                    text = "倍数:x" .. tostring(gameState_.multiplier),
+                    text = (isHighMult and "🔥 倍数 x" or "倍数 x") .. tostring(gameState_.multiplier),
                     fontSize = isCompact and 11 or 12,
                     flexShrink = 1,
                     fontColor = { 254, 240, 138, 255 },
@@ -720,10 +880,10 @@ local function BuildTableView()
     }
     if not vp.isNarrow then
         table.insert(topBarLeftChildren, UI.Label {
-            text = "💾自动存档",
+            text = "💾 自动存档中",
             fontSize = 11,
             flexShrink = 1,
-            fontColor = { 134, 239, 172, 220 },
+            fontColor = { 134, 239, 172, 210 },
         })
     end
 
@@ -732,8 +892,10 @@ local function BuildTableView()
         width = "100%",
         flexShrink = 0,
         paddingHorizontal = isCompact and 10 or 16,
-        paddingVertical = isCompact and 5 or 8,
-        backgroundColor = { 10, 32, 24, 230 },
+        paddingVertical = isCompact and 5 or 7,
+        backgroundColor = { 7, 24, 18, 245 },
+        borderWidth = 1,
+        borderColor = { 234, 179, 8, 65 },
         flexDirection = "row",
         justifyContent = "space-between",
         alignItems = "center",
@@ -752,7 +914,7 @@ local function BuildTableView()
                 gap = isCompact and 6 or 8,
                 children = {
                     CreateCompactButton({
-                        text = "规则",
+                        text = "📖 规则",
                         variant = "secondary",
                         isCompact = true,
                         height = isCompact and 26 or 30,
@@ -764,7 +926,7 @@ local function BuildTableView()
                         end,
                     }),
                     CreateCompactButton({
-                        text = isCompact and "菜单" or "保存并回菜单",
+                        text = isCompact and "🏠 大厅" or "🏠 保存回大厅",
                         variant = "secondary",
                         isCompact = true,
                         height = isCompact and 26 or 30,
@@ -804,7 +966,7 @@ local function BuildTableView()
         children = opponentWidgets,
     }
 
-    -- 3. 桌面中央出牌与状态区（设置 flexGrow = 1, flexShrink = 1, minHeight = 0，确保永远不会把底部手牌挤出屏幕）
+    -- 3. 桌面中央皇家出牌舞台（设置 flexGrow = 1, flexShrink = 1, minHeight = 0，确保永远不会把底部手牌挤出屏幕）
     local tableCardW = isShort and 36 or (isCompact and 46 or 58)
     local tableCardH = math.floor(tableCardW * 1.36)
     local tableCardWidgets = {}
@@ -822,19 +984,26 @@ local function BuildTableView()
 
     local centerPlayPanel
     if gameState_.tablePlay then
+        local isBombPlay = (targetPattern and targetPattern.isBomb) or false
+        local stageBg = isBombPlay and { 68, 22, 26, 225 } or { 12, 52, 38, 225 }
+        local stageBorder = isBombPlay and { 251, 191, 36, 235 } or { 52, 211, 153, 140 }
+        local playTitle = isBombPlay
+            and ("💥 " .. gameState_.tablePlay.playerName .. " 轰出：【" .. gameState_.tablePlay.pattern.description .. "】")
+            or ("🃏 " .. gameState_.tablePlay.playerName .. " 打出：【" .. gameState_.tablePlay.pattern.description .. "】")
+
         centerPlayPanel = UI.Panel {
             alignItems = "center",
             flexShrink = 1,
             gap = isShort and 2 or (isCompact and 4 or 6),
-            paddingHorizontal = isCompact and 12 or 16,
+            paddingHorizontal = isCompact and 14 or 22,
             paddingVertical = isShort and 4 or (isCompact and 6 or 10),
-            backgroundColor = { 15, 58, 43, 210 },
-            borderRadius = isCompact and 10 or 14,
-            borderWidth = 1,
-            borderColor = { 52, 211, 153, 120 },
+            backgroundColor = stageBg,
+            borderRadius = isCompact and 12 or 18,
+            borderWidth = isBombPlay and 2 or 1.5,
+            borderColor = stageBorder,
             children = {
                 UI.Label {
-                    text = gameState_.tablePlay.playerName .. " 打出：【" .. gameState_.tablePlay.pattern.description .. "】",
+                    text = playTitle,
                     fontSize = isShort and 11 or (isCompact and 12 or 14),
                     flexShrink = 1,
                     fontColor = { 254, 240, 138, 255 },
@@ -848,10 +1017,10 @@ local function BuildTableView()
                     children = tableCardWidgets,
                 },
                 UI.Label {
-                    text = isRoundOver and "本局已结束，点击下方按钮可继续下一局" or GetBeatRequirementHint(targetPattern),
+                    text = isRoundOver and "🏁 本局已结束，点击下方按钮可继续下一局" or GetBeatRequirementHint(targetPattern),
                     fontSize = isShort and 10 or (isCompact and 11 or 12),
                     flexShrink = 1,
-                    fontColor = { 167, 243, 208, 255 },
+                    fontColor = isBombPlay and { 253, 224, 71, 255 } or { 167, 243, 208, 255 },
                 },
             }
         }
@@ -864,17 +1033,18 @@ local function BuildTableView()
             alignItems = "center",
             justifyContent = "center",
             flexShrink = 1,
-            paddingHorizontal = isCompact and 12 or 18,
+            paddingHorizontal = isCompact and 14 or 22,
             paddingVertical = isCompact and 8 or 14,
-            backgroundColor = { 20, 75, 55, 220 },
-            borderRadius = isCompact and 10 or 14,
+            backgroundColor = { 18, 68, 48, 225 },
+            borderRadius = isCompact and 12 or 18,
             borderWidth = 1.5,
-            borderColor = { 250, 204, 21, 170 },
+            borderColor = { 250, 204, 21, 185 },
             children = {
                 UI.Label {
                     text = drawNotice,
                     fontSize = isCompact and 12 or 14,
-                    fontColor = { 253, 224, 71, 255 },
+                    flexShrink = 1,
+                    fontColor = { 254, 240, 138, 255 },
                 },
             }
         }
@@ -883,34 +1053,44 @@ local function BuildTableView()
             alignItems = "center",
             justifyContent = "center",
             flexShrink = 1,
-            paddingHorizontal = isCompact and 12 or 18,
+            gap = 3,
+            paddingHorizontal = isCompact and 16 or 26,
             paddingVertical = isCompact and 8 or 14,
-            backgroundColor = { 15, 58, 43, 150 },
-            borderRadius = isCompact and 10 or 14,
+            backgroundColor = { 12, 50, 36, 175 },
+            borderRadius = isCompact and 12 or 18,
             borderWidth = 1,
-            borderColor = { 255, 255, 255, 40 },
+            borderColor = { 234, 179, 8, 70 },
             children = {
                 UI.Label {
-                    text = "桌面暂无待压牌 — 当前行动者可自由出任意牌型",
+                    text = "✦ 干瞪眼 · 自由领出回合 ✦",
                     fontSize = isCompact and 12 or 14,
-                    fontColor = { 203, 213, 225, 230 },
+                    flexShrink = 1,
+                    fontColor = { 253, 224, 71, 225 },
+                },
+                UI.Label {
+                    text = "桌面暂无待压牌 — 当前行动者可自由打出单张/对子/顺子/连对/炸弹",
+                    fontSize = isCompact and 10 or 12,
+                    flexShrink = 1,
+                    fontColor = { 167, 243, 208, 210 },
                 },
             }
         }
     end
 
     local centerChildren = {
-        -- 实时播报横幅
+        -- 实时战况播报胶囊横幅
         UI.Panel {
-            paddingHorizontal = isCompact and 12 or 16,
+            paddingHorizontal = isCompact and 12 or 18,
             paddingVertical = isCompact and 3 or 5,
-            backgroundColor = { 15, 23, 42, 210 },
+            backgroundColor = { 10, 22, 36, 220 },
             borderRadius = 16,
+            borderWidth = 1,
+            borderColor = { 148, 163, 184, 90 },
             flexShrink = 1,
             children = {
                 UI.Label {
-                    text = gameState_.statusMessage,
-                    fontSize = isCompact and 12 or 13,
+                    text = "📣 " .. (gameState_.statusMessage or ""),
+                    fontSize = isCompact and 11 or 13,
                     flexShrink = 1,
                     fontColor = { 248, 250, 252, 255 },
                 }
@@ -923,13 +1103,16 @@ local function BuildTableView()
         table.insert(centerChildren, UI.Panel {
             paddingHorizontal = 12,
             paddingVertical = 3,
-            backgroundColor = { 185, 28, 28, 235 },
-            borderRadius = 6,
-            flexShrink = 0,
+            backgroundColor = { 185, 28, 28, 240 },
+            borderRadius = 8,
+            borderWidth = 1,
+            borderColor = { 252, 165, 165, 200 },
+            flexShrink = 1,
             children = {
                 UI.Label {
-                    text = feedbackMsg_,
+                    text = "⚠ " .. feedbackMsg_,
                     fontSize = isCompact and 11 or 12,
+                    flexShrink = 1,
                     fontColor = { 255, 255, 255, 255 },
                 }
             }
@@ -950,22 +1133,22 @@ local function BuildTableView()
         children = centerChildren,
     }
 
-    -- 4. 底部真人玩家操作栏与手牌区（固定高度分区 + 单行自适应手牌，轮到玩家出牌时绝不换行或掉出屏幕）
+    -- 4. 底部真人玩家操作台与手牌托盘（固定高度三层分区 + 单行自适应手牌，轮到玩家出牌时绝不换行或掉出屏幕）
     local selectedCards = human:getSelectedCards()
-    local selectionPreviewText = isRoundOver and "本局已结束，可继续下一局"
-        or (isHumanTurn and "请点击手牌选牌后出牌" or "等待对手行动（可预选牌）")
+    local selectionPreviewText = isRoundOver and "🏁 本局已结束，可继续下一局"
+        or (isHumanTurn and "👉 请点击手牌选牌后出牌" or "⏳ 等待对手行动（可点击手牌预选）")
     local selectionPreviewColor = isHumanTurn and { 250, 204, 21, 255 } or { 148, 163, 184, 255 }
 
     if isPlaying and #selectedCards > 0 then
         local canBeat, pat, reason = CardPattern.canBeat(selectedCards, targetPattern)
         if pat.type == CardPattern.Type.INVALID then
-            selectionPreviewText = "已选" .. tostring(#selectedCards) .. "张：" .. (pat.description or "无效组合")
+            selectionPreviewText = "✖ 已选" .. tostring(#selectedCards) .. "张：" .. (pat.description or "无效组合")
             selectionPreviewColor = { 248, 113, 113, 255 }
         elseif canBeat then
-            selectionPreviewText = "已选：【" .. pat.description .. "】(可出牌!)"
+            selectionPreviewText = "✔ 已选：【" .. pat.description .. "】(可出牌!)"
             selectionPreviewColor = { 74, 222, 128, 255 }
         else
-            selectionPreviewText = "已选：【" .. pat.description .. "】—" .. (reason or "无法压过")
+            selectionPreviewText = "⚠ 已选：【" .. pat.description .. "】—" .. (reason or "无法压过")
             selectionPreviewColor = { 251, 191, 36, 255 }
         end
     end
@@ -977,8 +1160,8 @@ local function BuildTableView()
         actionBarContent = {
             CreateCompactButton({
                 id = "btn_view_settle",
-                text = "查看本局结算",
-                variant = "secondary",
+                text = "📋 查看本局结算",
+                variant = "info",
                 isCompact = isCompact,
                 height = actionBarHeight,
                 onClick = function()
@@ -988,7 +1171,7 @@ local function BuildTableView()
             }),
             CreateCompactButton({
                 id = "btn_next_round",
-                text = string.format("继续下一局 (第%d局)", nextRoundNum),
+                text = string.format("✨ 继续下一局 (第%d局)", nextRoundNum),
                 variant = "primary",
                 isCompact = isCompact,
                 height = actionBarHeight,
@@ -1004,7 +1187,7 @@ local function BuildTableView()
         if canPass then
             table.insert(actionBarContent, CreateCompactButton({
                 id = "btn_pass",
-                text = "不出 (过)",
+                text = "⏭ 不出 (过)",
                 variant = "secondary",
                 isCompact = isCompact,
                 height = actionBarHeight,
@@ -1023,8 +1206,8 @@ local function BuildTableView()
 
         table.insert(actionBarContent, CreateCompactButton({
             id = "btn_reset",
-            text = "重选",
-            variant = "secondary",
+            text = "↺ 重选",
+            variant = "info",
             isCompact = isCompact,
             height = actionBarHeight,
             onClick = function()
@@ -1036,8 +1219,8 @@ local function BuildTableView()
 
         table.insert(actionBarContent, CreateCompactButton({
             id = "btn_hint",
-            text = "提示",
-            variant = "secondary",
+            text = "💡 提示",
+            variant = "warning",
             isCompact = isCompact,
             height = actionBarHeight,
             onClick = function()
@@ -1053,10 +1236,11 @@ local function BuildTableView()
 
         table.insert(actionBarContent, CreateCompactButton({
             id = "btn_play",
-            text = "出牌",
+            text = "✨ 出牌",
             variant = "primary",
             isCompact = isCompact,
             height = actionBarHeight,
+            paddingHorizontal = isCompact and 16 or 22,
             onClick = function()
                 local sel = human:getSelectedCards()
                 local ok, msg = gameState_:playCards(1, sel)
@@ -1074,15 +1258,19 @@ local function BuildTableView()
         actionBarContent = {
             UI.Panel {
                 height = actionBarHeight,
-                paddingHorizontal = 14,
-                backgroundColor = { 15, 23, 42, 190 },
+                paddingHorizontal = 16,
+                backgroundColor = { 13, 27, 42, 210 },
                 borderRadius = 8,
+                borderWidth = 1,
+                borderColor = { 234, 179, 8, 120 },
                 justifyContent = "center",
                 alignItems = "center",
+                flexShrink = 1,
                 children = {
                     UI.Label {
-                        text = turnPlayer and ("⏳ 等待 " .. turnPlayer.name .. " 思考出牌...") or "本局已结束",
+                        text = turnPlayer and ("⏳ 正在等待 " .. turnPlayer.name .. " 思考出牌...") or "本局已结束",
                         fontSize = isCompact and 12 or 13,
+                        flexShrink = 1,
                         fontColor = { 250, 204, 21, 255 },
                     }
                 }
@@ -1105,7 +1293,7 @@ local function BuildTableView()
 
     -- 动态计算手牌单行自适应尺寸（保证任意张数手牌始终在一行内完整显示，绝不换行掉出屏幕）
     local handCount = math.max(1, #human.hand)
-    local availHandW = math.max(240, vp.width - (isCompact and 16 or 32))
+    local availHandW = math.max(240, vp.width - (isCompact and 20 or 36))
     local cardGap = (handCount <= 6) and (isCompact and 5 or 6)
         or ((handCount <= 9) and (isCompact and 3 or 4) or 2)
     local maxCardWByWidth = math.floor((availHandW - (handCount - 1) * cardGap) / handCount)
@@ -1139,15 +1327,48 @@ local function BuildTableView()
 
     local handRowHeight = cardH + liftOffset + 4
 
+    local playerStatusLeftChildren = {
+        UI.Label {
+            text = "👤 " .. human.name,
+            fontSize = isCompact and 12 or 14,
+            flexShrink = 1,
+            fontColor = isHumanTurn and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+        },
+    }
+    if human.isDealer then
+        table.insert(playerStatusLeftChildren, UI.Panel {
+            paddingHorizontal = 5,
+            paddingVertical = 1,
+            backgroundColor = { 245, 158, 11, 255 },
+            borderRadius = 4,
+            flexShrink = 0,
+            children = {
+                UI.Label {
+                    text = "庄",
+                    fontSize = isCompact and 9 or 10,
+                    fontColor = { 15, 23, 42, 255 },
+                }
+            }
+        })
+    end
+    table.insert(playerStatusLeftChildren, UI.Label {
+        text = string.format("💰%d  |  🃏%d张", human.score, human:getHandCount()),
+        fontSize = isCompact and 11 or 12,
+        flexShrink = 1,
+        fontColor = { 167, 243, 208, 230 },
+    })
+
     local bottomArea = UI.Panel {
         id = "bottom_area",
         width = "100%",
         flexShrink = 0,
         paddingHorizontal = isCompact and 8 or 16,
-        paddingVertical = isCompact and 5 or 8,
-        backgroundColor = { 10, 32, 24, 240 },
+        paddingVertical = isCompact and 5 or 7,
+        backgroundColor = { 7, 24, 18, 246 },
+        borderWidth = 1,
+        borderColor = { 234, 179, 8, 75 },
         alignItems = "center",
-        gap = isCompact and 4 or 6,
+        gap = isCompact and 3 or 5,
         children = {
             -- 第一行：固定高度操作按钮栏（轮到自己出牌时直接在此行展示按钮，高度恒定）
             actionBarRow,
@@ -1167,21 +1388,8 @@ local function BuildTableView()
                         flexDirection = "row",
                         alignItems = "center",
                         flexShrink = 1,
-                        gap = isCompact and 6 or 10,
-                        children = {
-                            UI.Label {
-                                text = human.name .. (human.isDealer and " [庄]" or ""),
-                                fontSize = isCompact and 12 or 14,
-                                flexShrink = 1,
-                                fontColor = isHumanTurn and { 250, 204, 21, 255 } or { 248, 250, 252, 255 },
-                            },
-                            UI.Label {
-                                text = string.format("积分:%d | 手牌:%d张", human.score, human:getHandCount()),
-                                fontSize = isCompact and 11 or 12,
-                                flexShrink = 1,
-                                fontColor = { 148, 163, 184, 255 },
-                            },
-                        }
+                        gap = isCompact and 5 or 8,
+                        children = playerStatusLeftChildren,
                     },
                     UI.Label {
                         text = selectionPreviewText,
@@ -1191,12 +1399,15 @@ local function BuildTableView()
                     },
                 }
             },
-            -- 第三行：单行自适应手牌容器（flexWrap = "no-wrap"，固定高度，绝不掉出屏幕）
+            -- 第三行：单行自适应手牌托盘（flexWrap = "no-wrap"，固定高度，绝不掉出屏幕）
             UI.Panel {
                 id = "hand_cards_row",
                 width = "100%",
                 height = handRowHeight,
                 flexShrink = 0,
+                backgroundColor = { 5, 18, 13, 155 },
+                borderRadius = isCompact and 8 or 12,
+                paddingHorizontal = 4,
                 flexDirection = "row",
                 flexWrap = "no-wrap",
                 justifyContent = "center",
@@ -1229,7 +1440,7 @@ local function BuildTableView()
         width = "100%",
         height = "100%",
         pointerEvents = "box-none",
-        backgroundColor = { 17, 68, 50, 255 }, -- 经典墨绿牌桌绒布色
+        backgroundColor = { 14, 58, 42, 255 }, -- 皇家翡翠绒布牌桌色
         justifyContent = "space-between",
         alignItems = "center",
         children = rootChildren,
@@ -1312,7 +1523,7 @@ function HandleKeyDown(eventType, eventData)
         return
     end
 
-    -- 出牌阶段快捷键：空格摸牌/出牌，H 提示，P 不出
+    -- 出牌阶段快捷键：空格出牌，H 提示，P 不出
     if gameState_.phase == GameState.Phase.PLAYING and gameState_.currentTurnIdx == 1 then
         if key == KEY_SPACE then
             if gameState_.mustDrawBeforePlay then
