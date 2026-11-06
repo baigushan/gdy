@@ -36,6 +36,8 @@ function GameState.new()
     self.bombCount = 0         -- 本局炸弹总数
     self.bombLogs = {}         -- 炸弹与翻倍记录
     self.isSpring = false      -- 是否触发春天
+    self.hasClosed = false     -- 是否触发全关（部分玩家未出一张牌）
+    self.closedCount = 0       -- 未出一张牌的玩家数量
     self.winnerIdx = nil       -- 本局获胜者
     self.statusMessage = ""    -- 桌面中央状态播报
     self.hintIndex = 0         -- 玩家点击提示的轮询索引
@@ -137,6 +139,8 @@ function GameState:resumeActiveRound()
         and (snap.statusMessage .. " (已从存档恢复)")
         or "已恢复上次未完对局，请继续出牌"
     self.isSpring = false
+    self.hasClosed = false
+    self.closedCount = 0
     self.winnerIdx = nil
     self.hintIndex = 0
 
@@ -199,6 +203,8 @@ function GameState:startNewRound()
     self.bombCount = 0
     self.bombLogs = {}
     self.isSpring = false
+    self.hasClosed = false
+    self.closedCount = 0
     self.winnerIdx = nil
     self.hintIndex = 0
     self.replenishCount = 0
@@ -432,19 +438,33 @@ function GameState:settleRound(winnerIdx)
     self.dealerIdx = winnerIdx -- 赢家成为下一局庄家
     self.savedActiveRound = nil
 
-    -- 春天判定：除赢家外，其他所有玩家本局一张牌都没出过 (playCount == 0)
-    local othersPlayedAny = false
+    -- 全关与春天判定：除赢家外，统计一张牌都没出过 (playCount == 0) 的玩家数量
+    local unplayedCount = 0
+    local totalOthers = self.playerCount - 1
+    local closedNames = {}
     for idx, p in ipairs(self.players) do
-        if idx ~= winnerIdx and p.playCount > 0 then
-            othersPlayedAny = true
-            break
+        if idx ~= winnerIdx then
+            if p.playCount == 0 then
+                unplayedCount = unplayedCount + 1
+                table.insert(closedNames, p.name)
+            end
         end
     end
 
-    if not othersPlayedAny then
+    self.isSpring = false
+    self.hasClosed = false
+    self.closedCount = unplayedCount
+
+    if unplayedCount == totalOthers and totalOthers > 0 then
+        -- 春天：除赢家外其余所有玩家一张牌都没出过，翻 4 倍！
         self.isSpring = true
+        self.multiplier = self.multiplier * 4
+        table.insert(self.bombLogs, "触发【春天】（其余玩家一张牌未出） 倍数 x4!")
+    elseif unplayedCount > 0 then
+        -- 全关：有玩家一张牌都没出过，翻 2 倍！
+        self.hasClosed = true
         self.multiplier = self.multiplier * 2
-        table.insert(self.bombLogs, "触发【春天】（其余玩家未出一张牌） 倍数 x2!")
+        table.insert(self.bombLogs, string.format("触发【全关】（%s 一张牌未出） 倍数 x2!", table.concat(closedNames, "、")))
     end
 
     -- 计算各家输赢分数
@@ -480,9 +500,14 @@ function GameState:settleRound(winnerIdx)
         self.maxMultiplier = self.multiplier
     end
 
-    local springText = self.isSpring and "【春天翻倍】" or ""
+    local specialText = ""
+    if self.isSpring then
+        specialText = "【春天4倍】"
+    elseif self.hasClosed then
+        specialText = "【全关翻倍】"
+    end
     self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（总倍数 x%d，赢得 +%d 分）",
-        self.roundNumber, winner.name, springText, self.multiplier, totalWinScore)
+        self.roundNumber, winner.name, specialText, self.multiplier, totalWinScore)
 
     -- 立即持久化存档
     SaveManager.save(self)
