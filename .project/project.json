@@ -18,7 +18,7 @@
     "developer_id": 523273,
     "miniapp_id": "tapmc1w24rsfr9ja8u",
     "gameplay_demo_video_id": 6060459,
-    "release_phase": "public_test"
+    "release_phase": "official"
   },
   "assets": {
     "icon": "./game_material/ICON_2026-11-05T13-44-56_01.png",
@@ -48,7 +48,7 @@
   "dc_publish_sync": {
     "synced": true,
     "dcVersion": "V-20261105",
-    "dcStatus": "WAITING",
+    "dcStatus": "PUBLISHED",
     "baseFields": {
       "title": "Stare-and-Wait Poker",
       "description": "干瞪眼是一种起源于四川地区的扑克牌游戏，采用单张、对子、顺子等牌型进行对抗，2至4名玩家通过轮流出牌争夺胜负，当玩家无法接牌时称为“干瞪眼”。",
@@ -69,7 +69,7 @@
     "baseGameplayDemoVideoId": 6060459
   },
   "metadata": {
-    "updated_at": "2026-11-06T02:06:29.300Z",
+    "updated_at": "2026-11-06T02:49:37.856Z",
     "promo_dependent_hash": "fd91676f786101dd6b08bdb3cbb1346b"
   },
   "test_qrcode": {
