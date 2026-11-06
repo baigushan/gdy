@@ -7,7 +7,7 @@
   "entry": "main.lua",
   "version": "1.0.8",
   "taptap_publish": {
-    "title": "Stare-and-Wait Poker",
+    "title": "干瞪眼",
     "description": "干瞪眼是一种起源于四川地区的扑克牌游戏，采用单张、对子、顺子等牌型进行对抗，2至4名玩家通过轮流出牌争夺胜负，当玩家无法接牌时称为“干瞪眼”。",
     "category": "casual",
     "screen_orientation": "landscape",
@@ -47,10 +47,10 @@
   },
   "dc_publish_sync": {
     "synced": true,
-    "dcVersion": "V-20261106-1",
+    "dcVersion": "V-20261106-2",
     "dcStatus": "WAITING",
     "baseFields": {
-      "title": "Stare-and-Wait Poker",
+      "title": "干瞪眼",
       "description": "干瞪眼是一种起源于四川地区的扑克牌游戏，采用单张、对子、顺子等牌型进行对抗，2至4名玩家通过轮流出牌争夺胜负，当玩家无法接牌时称为“干瞪眼”。",
       "category": "casual",
       "trial_note": "这是首个版本，我还在根据玩家反馈调整手感和平衡性。如果你在玩的过程中遇到规则上的疑问、bug，或者觉得某个地方不合理，欢迎在评论区告诉我。你的每一条意见我都会看。\n感谢你来玩。希望这局牌能给你带来一点\"你出牌，我干瞪眼\"的快乐。",
@@ -69,7 +69,7 @@
     "baseGameplayDemoVideoId": 6060459
   },
   "metadata": {
-    "updated_at": "2026-11-06T04:02:48.778Z",
+    "updated_at": "2026-11-06T11:44:00.809Z",
     "promo_dependent_hash": "fd91676f786101dd6b08bdb3cbb1346b"
   },
   "test_qrcode": {
