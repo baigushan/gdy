@@ -17,9 +17,11 @@ function Player.new(id, name, isAI)
     self.score = 1000          -- 初始积分
     self.roundDeltaScore = 0   -- 本局得分变化
     self.playCount = 0         -- 本局出牌次数（用于判断春天与全关）
+    self.isClosed = false      -- 本局是否触发个人全关
+    self.closedMultiplier = 1  -- 个人全关翻倍倍数（仅影响触发玩家）
     self.jokerCount = 0        -- 局终手中留有大小王数量
-    self.jokerMultiplier = 1   -- 留王翻倍倍数
-    self.finalMultiplier = 1   -- 最终结算倍数
+    self.jokerMultiplier = 1   -- 留王翻倍倍数（仅影响触发玩家）
+    self.finalMultiplier = 1   -- 该玩家最终结算倍数
     self.lastAction = ""       -- "PASS" | "PLAY" | "DRAW" | ""
     self.lastPlayedCards = {}  -- 最近一次打出的牌
     self.lastPatternDesc = ""  -- 最近一次打出的牌型描述
@@ -32,6 +34,8 @@ function Player:resetForNewRound(isDealer)
     self.isDealer = isDealer or false
     self.roundDeltaScore = 0
     self.playCount = 0
+    self.isClosed = false
+    self.closedMultiplier = 1
     self.jokerCount = 0
     self.jokerMultiplier = 1
     self.finalMultiplier = 1

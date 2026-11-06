@@ -257,7 +257,7 @@ local function BuildRulesModal()
         "4. 【百搭大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
         "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大。",
         "6. 【自动摸牌与补牌】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌，随后自由出牌；牌堆摸空默认自动补入一副新牌。",
-        "7. 【倍数、全关、春天与留王】三炸 2 倍，四炸 4 倍，王炸 4 倍；若有玩家一张牌没出触发【全关】翻 2 倍，其余家均未出牌触发【春天】翻 4 倍；局终手里留有大小王触发【留王翻倍】（每张王翻 2 倍，两张翻 4 倍），且所有翻倍情况均可叠加！",
+        "7. 【倍数、全关、春天与留王】三炸 2 倍，四炸 4 倍，王炸 4 倍；其余家均未出牌触发【春天】翻 4 倍；部分玩家未出牌触发【全关】翻 2 倍、局终手留大小王触发【留王翻倍】（每张王翻 2 倍），全关与留王仅对触发玩家自身生效（不影响其他玩家），且均可叠加！",
         "8. 【存档与连玩】对局全程自动保存积分与半局进度；单局结束后由赢家下局坐庄，支持无限局连玩。",
     }
 
@@ -628,7 +628,7 @@ local function BuildRoundOverModal()
                 table.insert(cardNames, c:getName())
             end
             local cardsPreview = (#cardNames > 0) and (" [" .. table.concat(cardNames, " ") .. "]") or ""
-            local shutoutTag = (p.playCount == 0) and (gameState_.isSpring and " [春天]" or " [全关]") or ""
+            local shutoutTag = (p.playCount == 0) and (gameState_.isSpring and " [春天x4]" or " [全关x2]") or ""
             local jokerTag = (p.jokerMultiplier and p.jokerMultiplier > 1) and string.format(" [留王x%d]", p.jokerMultiplier) or ""
             remainText = "剩 " .. tostring(p:getHandCount()) .. " 张" .. shutoutTag .. jokerTag .. cardsPreview
         end
@@ -727,7 +727,7 @@ local function BuildRoundOverModal()
                         borderColor = { 218, 165, 32, 140 },
                         children = {
                             UI.Label {
-                                text = string.format("本局总倍数: x%d   |   底分: %d分/张   |   战绩已自动存档",
+                                text = string.format("公共倍数: x%d   |   底分: %d分/张   |   战绩已自动存档",
                                     gameState_.multiplier, gameState_.baseScore),
                                 fontSize = isCompact and 11 or 12,
                                 flexShrink = 1,

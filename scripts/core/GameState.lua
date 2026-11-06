@@ -457,25 +457,31 @@ function GameState:settleRound(winnerIdx)
     self.closedCount = unplayedCount
 
     if unplayedCount == totalOthers and totalOthers > 0 then
-        -- 春天：除赢家外其余所有玩家一张牌都没出过，翻 4 倍！
+        -- 春天：除赢家外其余所有玩家均一张牌未出，全员翻 4 倍！
         self.isSpring = true
         self.multiplier = self.multiplier * 4
         table.insert(self.bombLogs, "触发【春天】（其余玩家一张牌未出） 倍数 x4!")
     elseif unplayedCount > 0 then
-        -- 全关：有玩家一张牌都没出过，翻 2 倍！
+        -- 全关：部分玩家一张牌未出，仅触发全关的玩家自身翻 2 倍，不影响其他已出牌玩家
         self.hasClosed = true
-        self.multiplier = self.multiplier * 2
-        table.insert(self.bombLogs, string.format("触发【全关】（%s 一张牌未出） 倍数 x2!", table.concat(closedNames, "、")))
     end
 
-    -- 留王判定（大小王翻倍，可与其他翻倍叠加）：
-    -- 牌局结束时，若输家手中留有大王或小王，每留一张王牌翻 2 倍（留1张王翻2倍，留2张王翻4倍），且与炸弹、春天、全关叠加！
+    -- 个人全关与留王判定（均只涉及触发的玩家自身，不影响其他玩家的倍数，且可与公共倍数及彼此叠加）
     local baseRoundMultiplier = self.multiplier
     local maxRoundMultiplier = baseRoundMultiplier
     local hasJokerPenalty = false
 
     for idx, p in ipairs(self.players) do
         if idx ~= winnerIdx then
+            if not self.isSpring and p.playCount == 0 then
+                p.isClosed = true
+                p.closedMultiplier = 2
+                table.insert(self.bombLogs, string.format("触发【全关】（%s 一张牌未出） 仅该玩家翻 2 倍!", p.name))
+            else
+                p.isClosed = false
+                p.closedMultiplier = 1
+            end
+
             local jokers = {}
             for _, c in ipairs(p.hand) do
                 if c.isJoker or c.suit == Card.Suit.JOKER or c.rank == 16 or c.rank == 17 then
@@ -487,16 +493,16 @@ function GameState:settleRound(winnerIdx)
                 hasJokerPenalty = true
                 local jMult = 2 ^ (#jokers)
                 p.jokerMultiplier = jMult
-                p.finalMultiplier = baseRoundMultiplier * jMult
+                p.finalMultiplier = baseRoundMultiplier * p.closedMultiplier * jMult
                 local jokerNames = {}
                 for _, jc in ipairs(jokers) do
                     table.insert(jokerNames, jc:getName())
                 end
-                table.insert(self.bombLogs, string.format("触发【留王翻倍】（%s 手留%s） 额外翻 %d 倍 (结算 x%d)!",
+                table.insert(self.bombLogs, string.format("触发【留王翻倍】（%s 手留%s） 仅该玩家翻 %d 倍 (个人结算 x%d)!",
                     p.name, table.concat(jokerNames, "、"), jMult, p.finalMultiplier))
             else
                 p.jokerMultiplier = 1
-                p.finalMultiplier = baseRoundMultiplier
+                p.finalMultiplier = baseRoundMultiplier * p.closedMultiplier
             end
             if p.finalMultiplier > maxRoundMultiplier then
                 maxRoundMultiplier = p.finalMultiplier
@@ -504,9 +510,9 @@ function GameState:settleRound(winnerIdx)
         end
     end
 
-    self.multiplier = maxRoundMultiplier
+    self.maxRoundMultiplier = maxRoundMultiplier
 
-    -- 计算各家输赢分数
+    -- 计算各家输赢分数（每位输家严格按自身的 finalMultiplier 结算，互不影响）
     local totalWinScore = 0
     for idx, p in ipairs(self.players) do
         if idx ~= winnerIdx then
@@ -537,8 +543,8 @@ function GameState:settleRound(winnerIdx)
     if winnerIdx == 1 then
         self.humanWins = (self.humanWins or 0) + 1
     end
-    if self.multiplier > (self.maxMultiplier or 1) then
-        self.maxMultiplier = self.multiplier
+    if maxRoundMultiplier > (self.maxMultiplier or 1) then
+        self.maxMultiplier = maxRoundMultiplier
     end
 
     local specialText = ""
@@ -550,8 +556,8 @@ function GameState:settleRound(winnerIdx)
     if hasJokerPenalty then
         specialText = specialText .. "【留王翻倍】"
     end
-    self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（最高结算倍数 x%d，赢得 +%d 分）",
-        self.roundNumber, winner.name, specialText, self.multiplier, totalWinScore)
+    self.statusMessage = string.format("第 %d 局结束！%s 获胜 %s（公共倍数 x%d，最高个人倍数 x%d，赢得 +%d 分）",
+        self.roundNumber, winner.name, specialText, self.multiplier, maxRoundMultiplier, totalWinScore)
 
     -- 立即持久化存档
     SaveManager.save(self)
