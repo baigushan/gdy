@@ -8,6 +8,8 @@ local CardPattern = require("core/CardPattern")
 local GameState = require("core/GameState")
 local SaveManager = require("core/SaveManager")
 local CardView = require("ui/CardView")
+local SoundManager = require("audio/SoundManager")
+local VfxManager = require("ui/VfxManager")
 
 -- 全局状态变量
 local gameState_ = nil
@@ -117,6 +119,30 @@ end
 -- 生命周期函数
 -- ============================================================================
 
+-- 统一处理核心状态机派发的音效与视觉动效事件
+local function HandleGameEvent(eventType, payload)
+    if eventType == "ROUND_START" then
+        VfxManager.clear()
+        SoundManager.play("draw", 1.05, 0.72)
+        uiDirty_ = true
+    elseif eventType == "PLAY" and payload then
+        SoundManager.playForCardPattern(payload.pattern)
+        VfxManager.onCardPlayed(payload.playerName, payload.pattern)
+        uiDirty_ = true
+    elseif eventType == "PASS" then
+        SoundManager.play("pass", 1.0, 0.65)
+        uiDirty_ = true
+    elseif eventType == "AUTO_DRAW" and payload then
+        SoundManager.play("draw", payload.replenished and 1.15 or 1.0, 0.78)
+        VfxManager.onAutoDraw(payload)
+        uiDirty_ = true
+    elseif eventType == "ROUND_OVER" and payload then
+        SoundManager.playForRoundOver(payload)
+        VfxManager.onRoundOver(payload)
+        uiDirty_ = true
+    end
+end
+
 function Start()
     math.randomseed(os.time())
     graphics.windowTitle = "干瞪眼 - Stare-and-Wait Poker"
@@ -133,7 +159,10 @@ function Start()
         scale = UI.Scale.DEFAULT,
     })
 
+    SoundManager.init()
+
     gameState_ = GameState.new()
+    gameState_.onEvent = HandleGameEvent
 
     -- 1. 同步读取本地存档
     local localSave = SaveManager.loadLocal()
@@ -906,6 +935,19 @@ local function BuildTableView()
                 gap = isCompact and 6 or 8,
                 children = {
                     CreateCompactButton({
+                        id = "btn_toggle_mute",
+                        text = SoundManager.isMuted() and "音效: 关" or "音效: 开",
+                        variant = SoundManager.isMuted() and "secondary" or "info",
+                        isCompact = true,
+                        height = isCompact and 26 or 30,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 11 or 12,
+                        onClick = function()
+                            SoundManager.toggleMute()
+                            RequestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
                         text = "规则",
                         variant = "secondary",
                         isCompact = true,
@@ -913,6 +955,7 @@ local function BuildTableView()
                         paddingHorizontal = isCompact and 8 or 12,
                         fontSize = isCompact and 11 or 12,
                         onClick = function()
+                            SoundManager.play("select")
                             showRulesModal_ = true
                             RequestRebuild()
                         end,
@@ -925,6 +968,7 @@ local function BuildTableView()
                         paddingHorizontal = isCompact and 8 or 12,
                         fontSize = isCompact and 11 or 12,
                         onClick = function()
+                            SoundManager.play("select")
                             SaveManager.save(gameState_)
                             gameState_.phase = GameState.Phase.MENU
                             RequestRebuild()
@@ -977,8 +1021,7 @@ local function BuildTableView()
     local centerPlayPanel
     if gameState_.tablePlay then
         local isBombPlay = (targetPattern and targetPattern.isBomb) or false
-        local stageBg = isBombPlay and { 62, 18, 24, 232 } or { 10, 44, 33, 228 }
-        local stageBorder = isBombPlay and { 234, 179, 8, 240 } or { 218, 165, 32, 130 }
+        local stageBg, stageBorder, stageBorderW = VfxManager.getStageStyle(isBombPlay)
         local playTitle = isBombPlay
             and (gameState_.tablePlay.playerName .. " 打出炸弹：【" .. gameState_.tablePlay.pattern.description .. "】")
             or (gameState_.tablePlay.playerName .. " 打出：【" .. gameState_.tablePlay.pattern.description .. "】")
@@ -991,7 +1034,7 @@ local function BuildTableView()
             paddingVertical = isShort and 4 or (isCompact and 6 or 10),
             backgroundColor = stageBg,
             borderRadius = isCompact and 12 or 18,
-            borderWidth = isBombPlay and 2 or 1.5,
+            borderWidth = stageBorderW,
             borderColor = stageBorder,
             children = {
                 UI.Label {
@@ -1203,6 +1246,7 @@ local function BuildTableView()
             isCompact = isCompact,
             height = actionBarHeight,
             onClick = function()
+                SoundManager.play("select", 0.9, 0.65)
                 human:clearSelection()
                 feedbackMsg_ = ""
                 RequestRebuild()
@@ -1220,6 +1264,7 @@ local function BuildTableView()
                 if not ok then
                     ShowFeedback(msg)
                 else
+                    SoundManager.play("select", 1.15, 0.72)
                     feedbackMsg_ = ""
                     RequestRebuild()
                 end
@@ -1310,6 +1355,7 @@ local function BuildTableView()
             isSmall = false,
             onClick = function()
                 if isPlaying then
+                    SoundManager.play("select")
                     human:toggleSelectCard(cid)
                     RequestRebuild()
                 end
@@ -1438,6 +1484,11 @@ local function BuildTableView()
         table.insert(rootChildren, roundOverModal)
     end
 
+    local vfxOverlay = VfxManager.buildOverlayWidget(vp)
+    if vfxOverlay then
+        table.insert(rootChildren, vfxOverlay)
+    end
+
     local rulesModal = BuildRulesModal()
     if rulesModal then
         table.insert(rootChildren, rulesModal)
@@ -1477,6 +1528,8 @@ _G.GandengyanApp = {
     getGameState = function() return gameState_ end,
     rebuildUI = RebuildUI,
     getViewportMetrics = GetViewportMetrics,
+    soundManager = SoundManager,
+    vfxManager = VfxManager,
 }
 
 function HandleUpdate(eventType, eventData)
@@ -1485,6 +1538,11 @@ function HandleUpdate(eventType, eventData)
     -- 0. 检测移动端旋转屏幕或视口尺寸变化，实时自适应重排
     local vp = GetViewportMetrics()
     if math.abs(vp.width - lastViewportW_) > 1 or math.abs(vp.height - lastViewportH_) > 1 then
+        uiDirty_ = true
+    end
+
+    -- 0.5 驱动视觉特效动画帧更新
+    if VfxManager.update(dt) then
         uiDirty_ = true
     end
 

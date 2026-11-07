@@ -52,9 +52,17 @@ function GameState.new()
     self.scoresByCount = {}    -- 按人数保存各座位积分 { ["2"]={...}, ["3"]={...}, ["4"]={...} }
     self.savedActiveRound = nil -- 未打完的半局存档数据
     self.lastAppliedSaveTime = 0
+    self.onEvent = nil         -- 音效与视觉动效事件回调 function(eventType, payload)
 
     self:setupPlayers(self.playerCount)
     return self
+end
+
+-- 触发游戏事件回调（供音效与视觉动效模块响应）
+function GameState:emitEvent(eventType, payload)
+    if type(self.onEvent) == "function" then
+        self.onEvent(eventType, payload)
+    end
 end
 
 -- 应用读取到的存档数据
@@ -230,6 +238,10 @@ function GameState:startNewRound()
 
     -- 开局自动存档
     SaveManager.save(self)
+    self:emitEvent("ROUND_START", {
+        roundNumber = self.roundNumber,
+        dealerIdx = self.dealerIdx,
+    })
 end
 
 -- 获取当前行动玩家
@@ -312,6 +324,7 @@ function GameState:performMandatoryDraw(playerIdx)
     end
 
     SaveManager.save(self)
+    self:emitEvent("AUTO_DRAW", self.lastAutoDrawEvent)
     return true, drawnCard and ("自动摸到 " .. drawnCard:getName()) or "自动摸牌完成"
 end
 
@@ -374,6 +387,14 @@ function GameState:playCards(playerIdx, cards)
         self.statusMessage = string.format("%s 打出：%s", player.name, pattern.description)
     end
 
+    -- 派发出牌事件（触发出牌音效与牌型/炸弹视觉动效）
+    self:emitEvent("PLAY", {
+        playerIdx = playerIdx,
+        playerName = player.name,
+        cards = cards,
+        pattern = pattern,
+    })
+
     -- 检查是否出完手牌获胜
     if player:getHandCount() == 0 then
         self:settleRound(playerIdx)
@@ -428,6 +449,10 @@ function GameState:passTurn(playerIdx)
         self.statusMessage = string.format("%s 选择【不出】", player.name)
         self.currentTurnIdx = (self.currentTurnIdx % self.playerCount) + 1
         SaveManager.save(self)
+        self:emitEvent("PASS", {
+            playerIdx = playerIdx,
+            playerName = player.name,
+        })
         return true, "不出"
     end
 end
@@ -470,6 +495,7 @@ function GameState:settleRound(winnerIdx)
     local baseRoundMultiplier = self.multiplier
     local maxRoundMultiplier = baseRoundMultiplier
     local hasJokerPenalty = false
+    local jokerPenaltyPlayers = {}
 
     for idx, p in ipairs(self.players) do
         if idx ~= winnerIdx then
@@ -491,6 +517,7 @@ function GameState:settleRound(winnerIdx)
             p.jokerCount = #jokers
             if #jokers > 0 then
                 hasJokerPenalty = true
+                table.insert(jokerPenaltyPlayers, p.name)
                 local jMult = 2 ^ (#jokers)
                 p.jokerMultiplier = jMult
                 p.finalMultiplier = baseRoundMultiplier * p.closedMultiplier * jMult
@@ -561,6 +588,18 @@ function GameState:settleRound(winnerIdx)
 
     -- 立即持久化存档
     SaveManager.save(self)
+
+    self:emitEvent("ROUND_OVER", {
+        winnerIdx = winnerIdx,
+        winnerName = winner.name,
+        isSpring = self.isSpring,
+        hasClosed = self.hasClosed,
+        hasJokerPenalty = hasJokerPenalty,
+        closedNamesText = table.concat(closedNames, "、"),
+        jokerNamesText = table.concat(jokerPenaltyPlayers, "、"),
+        multiplier = self.multiplier,
+        maxRoundMultiplier = maxRoundMultiplier,
+    })
 end
 
 -- 真人玩家点击“提示”按钮：自动在手牌中勾选一组能压过上家的牌
