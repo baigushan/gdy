@@ -22,6 +22,9 @@ local LAST_CARD_AUTO_DELAY = 0.42 -- 真人玩家只剩最后一张牌时自动�
 local feedbackMsg_ = ""
 local feedbackTimer_ = 0
 local showRulesModal_ = false
+local showStatsModal_ = false
+local statsModalTab_ = "career" -- "career" 或 "history"
+local showResetConfirmModal_ = false
 local hideRoundOverModal_ = false -- 允许在结算阶段收起弹窗查看桌面底牌
 local lastViewportW_ = 0
 local lastViewportH_ = 0
@@ -357,6 +360,587 @@ local function BuildRulesModal()
 end
 
 -- ============================================================================
+-- 界面构建：清空战绩二次确认弹窗
+-- ============================================================================
+
+local function BuildResetConfirmModal()
+    if not showResetConfirmModal_ then
+        return nil
+    end
+
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+
+    return UI.Panel {
+        position = "absolute",
+        top = 0,
+        left = 0,
+        right = 0,
+        bottom = 0,
+        backgroundColor = { 4, 12, 10, 220 },
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "auto",
+        children = {
+            UI.Panel {
+                width = "85%",
+                maxWidth = 420,
+                padding = isCompact and 14 or 20,
+                gap = isCompact and 10 or 14,
+                backgroundColor = { 15, 23, 42, 252 },
+                borderRadius = 14,
+                borderWidth = 1.8,
+                borderColor = { 239, 68, 68, 220 },
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "清空战绩与历史记录",
+                        fontSize = isCompact and 15 or 17,
+                        flexShrink = 1,
+                        fontColor = { 248, 113, 113, 255 },
+                    },
+                    UI.Label {
+                        text = "确定要清空全部战绩统计、胜率连胜数据与对局历史流水吗？清空后将恢复为初始状态，此操作无法撤销。",
+                        fontSize = isCompact and 11 or 12,
+                        flexShrink = 1,
+                        fontColor = { 226, 232, 240, 240 },
+                    },
+                    UI.Panel {
+                        flexDirection = "row",
+                        gap = 12,
+                        marginTop = 4,
+                        children = {
+                            CreateCompactButton({
+                                text = "取消",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 34,
+                                paddingHorizontal = 18,
+                                onClick = function()
+                                    showResetConfirmModal_ = false
+                                    RequestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "确认清空",
+                                variant = "danger",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 34,
+                                paddingHorizontal = 18,
+                                onClick = function()
+                                    SaveManager.clearSave(gameState_)
+                                    showResetConfirmModal_ = false
+                                    ShowFeedback("战绩与历史记录已重置清空")
+                                    RequestRebuild()
+                                end,
+                            }),
+                        }
+                    }
+                }
+            }
+        }
+    }
+end
+
+-- ============================================================================
+-- 界面构建：战绩档案与技术统计弹窗（生涯统计与历史流水双标签页）
+-- ============================================================================
+
+local function BuildStatsModal()
+    if not showStatsModal_ then
+        return nil
+    end
+
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+    local stats = gameState_.statsManager
+    local career = stats and stats.career or {}
+    local history = stats and stats.history or {}
+
+    -- 标签页头部切换按钮
+    local isCareerTab = (statsModalTab_ == "career")
+    local tabHeader = UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = 8,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            CreateCompactButton({
+                text = "生涯技术统计",
+                variant = isCareerTab and "primary" or "secondary",
+                isCompact = isCompact,
+                height = isCompact and 28 or 32,
+                paddingHorizontal = isCompact and 12 or 18,
+                onClick = function()
+                    statsModalTab_ = "career"
+                    RequestRebuild()
+                end,
+            }),
+            CreateCompactButton({
+                text = string.format("对局历史流水 (%d局)", #history),
+                variant = (not isCareerTab) and "primary" or "secondary",
+                isCompact = isCompact,
+                height = isCompact and 28 or 32,
+                paddingHorizontal = isCompact and 12 or 18,
+                onClick = function()
+                    statsModalTab_ = "history"
+                    RequestRebuild()
+                end,
+            }),
+        }
+    }
+
+    local bodyContent = nil
+
+    if isCareerTab then
+        -- 1. 生涯技术统计内容
+        local totalRounds = career.totalRounds or 0
+        local totalWins = career.totalWins or 0
+        local winRateText = stats and stats:getWinRateText() or "0.0%"
+        local curStreak = career.currentStreak or 0
+        local maxStreak = career.maxStreak or 0
+        local maxWinScore = career.maxWinScore or 0
+        local maxMultiplier = career.maxMultiplier or 1
+
+        local bombs = career.bombsCount or {}
+        local specials = career.specialsCount or {}
+        local byCount = career.byPlayerCount or {}
+
+        local function formatByCountText(countNum, title)
+            local item = byCount[tostring(countNum)]
+            local r = item and item.rounds or 0
+            local w = item and item.wins or 0
+            local rateStr = (r > 0) and string.format("%.1f%%", (w / r) * 100) or "--"
+            return string.format("%s：%d 局 (%d 胜 · 胜率 %s)", title, r, w, rateStr)
+        end
+
+        bodyContent = UI.Panel {
+            width = "100%",
+            gap = isCompact and 6 or 10,
+            children = {
+                -- 核心指标卡片行
+                UI.Panel {
+                    width = "100%",
+                    padding = isCompact and 8 or 12,
+                    backgroundColor = { 15, 28, 42, 220 },
+                    borderRadius = 10,
+                    borderWidth = 1,
+                    borderColor = { 218, 165, 32, 120 },
+                    gap = 4,
+                    children = {
+                        UI.Label {
+                            text = string.format("总局数: %d 局   |   总胜场: %d 胜   |   综合胜率: %s", totalRounds, totalWins, winRateText),
+                            fontSize = isCompact and 12 or 14,
+                            flexShrink = 1,
+                            fontColor = { 254, 240, 138, 255 },
+                        },
+                        UI.Label {
+                            text = string.format("当前连胜: %d 连胜   |   最高连胜: %d 连胜   |   最高单局得分: +%d 分   |   最高倍数: x%d",
+                                curStreak, maxStreak, maxWinScore, maxMultiplier),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 226, 232, 240, 235 },
+                        },
+                    }
+                },
+                -- 特殊成就与牌型统计行
+                UI.Panel {
+                    width = "100%",
+                    padding = isCompact and 8 or 12,
+                    backgroundColor = { 13, 24, 38, 200 },
+                    borderRadius = 10,
+                    borderWidth = 1,
+                    borderColor = { 71, 85, 105, 120 },
+                    gap = 4,
+                    children = {
+                        UI.Label {
+                            text = "【炸弹与特殊结算统计】",
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 218, 165, 32, 240 },
+                        },
+                        UI.Label {
+                            text = string.format("至高王炸: %d 次   |   四炸轰鸣: %d 次   |   三炸破阵: %d 次",
+                                bombs.rocket or 0, bombs.bomb4 or 0, bombs.bomb3 or 0),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 203, 213, 225, 230 },
+                        },
+                        UI.Label {
+                            text = string.format("春天四倍: %d 次   |   全关对手: %d 次   |   留王制裁: %d 次",
+                                specials.spring or 0, specials.shutout or 0, specials.jokerPenalty or 0),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 203, 213, 225, 230 },
+                        },
+                    }
+                },
+                -- 分人数模式胜率行
+                UI.Panel {
+                    width = "100%",
+                    padding = isCompact and 8 or 10,
+                    backgroundColor = { 10, 20, 32, 190 },
+                    borderRadius = 10,
+                    borderWidth = 1,
+                    borderColor = { 51, 65, 85, 110 },
+                    gap = 3,
+                    children = {
+                        UI.Label {
+                            text = "【各人数模式战绩分布】",
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 148, 163, 184, 240 },
+                        },
+                        UI.Label {
+                            text = formatByCountText(2, "2 人极速对决"),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 226, 232, 240, 220 },
+                        },
+                        UI.Label {
+                            text = formatByCountText(3, "3 人经典牌局"),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 226, 232, 240, 220 },
+                        },
+                        UI.Label {
+                            text = formatByCountText(4, "4 人满桌竞技"),
+                            fontSize = isCompact and 11 or 12,
+                            flexShrink = 1,
+                            fontColor = { 226, 232, 240, 220 },
+                        },
+                    }
+                },
+            }
+        }
+    else
+        -- 2. 对局历史流水内容
+        if #history == 0 then
+            bodyContent = UI.Panel {
+                width = "100%",
+                padding = 24,
+                justifyContent = "center",
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "暂无对局记录。完成一局比赛后，系统将自动记录该局详细胜负与倍数流水。",
+                        fontSize = isCompact and 12 or 13,
+                        flexShrink = 1,
+                        fontColor = { 148, 163, 184, 255 },
+                    }
+                }
+            }
+        else
+            local historyCards = {}
+            for idx, h in ipairs(history) do
+                local winnerTag = h.isHumanWin and " [玩家获胜]" or (" [" .. h.winnerName .. "获胜]")
+                local specialTags = ""
+                if h.isSpring then specialTags = specialTags .. " [春天x4]" end
+                if h.hasClosed then specialTags = specialTags .. " [全关x2]" end
+                if h.hasJokerPenalty then specialTags = specialTags .. " [留王翻倍]" end
+
+                local playerScoresText = {}
+                for _, ps in ipairs(h.players or {}) do
+                    local sign = (ps.deltaScore >= 0) and "+" or ""
+                    table.insert(playerScoresText, string.format("%s: %s%d分", ps.name, sign, ps.deltaScore))
+                end
+
+                table.insert(historyCards, UI.Panel {
+                    width = "100%",
+                    padding = isCompact and 6 or 8,
+                    backgroundColor = h.isHumanWin and { 16, 52, 36, 200 } or { 18, 28, 42, 195 },
+                    borderRadius = 8,
+                    borderWidth = 1,
+                    borderColor = h.isHumanWin and { 218, 165, 32, 140 } or { 71, 85, 105, 110 },
+                    gap = 2,
+                    children = {
+                        UI.Panel {
+                            width = "100%",
+                            flexDirection = "row",
+                            justifyContent = "space-between",
+                            alignItems = "center",
+                            children = {
+                                UI.Label {
+                                    text = string.format("第 %d 局 (%s)  ·  %d人模式%s%s", h.roundNumber, h.time or "", h.playerCount, winnerTag, specialTags),
+                                    fontSize = isCompact and 11 or 12,
+                                    flexShrink = 1,
+                                    fontColor = h.isHumanWin and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+                                },
+                                UI.Label {
+                                    text = string.format("倍数: x%d", h.maxMultiplier or h.multiplier or 1),
+                                    fontSize = isCompact and 10 or 11,
+                                    flexShrink = 0,
+                                    fontColor = { 203, 213, 225, 230 },
+                                },
+                            }
+                        },
+                        UI.Label {
+                            text = table.concat(playerScoresText, "   |   "),
+                            fontSize = isCompact and 10 or 11,
+                            flexShrink = 1,
+                            fontColor = { 148, 163, 184, 240 },
+                        },
+                    }
+                })
+            end
+
+            bodyContent = UI.Panel {
+                width = "100%",
+                maxHeight = isCompact and 220 or 280,
+                overflow = "scroll",
+                gap = 5,
+                children = historyCards,
+            }
+        end
+    end
+
+    return UI.Panel {
+        position = "absolute",
+        top = 0,
+        left = 0,
+        right = 0,
+        bottom = 0,
+        backgroundColor = { 4, 12, 10, 215 },
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "auto",
+        children = {
+            UI.Panel {
+                width = "92%",
+                maxWidth = 660,
+                padding = isCompact and 12 or 18,
+                gap = isCompact and 8 or 12,
+                backgroundColor = { 10, 22, 36, 252 },
+                borderRadius = 16,
+                borderWidth = 1.8,
+                borderColor = { 218, 165, 32, 225 },
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "干瞪眼战绩档案与技术统计",
+                        fontSize = isCompact and 16 or 19,
+                        flexShrink = 1,
+                        fontColor = { 245, 208, 97, 255 },
+                    },
+                    tabHeader,
+                    bodyContent,
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        justifyContent = "space-between",
+                        alignItems = "center",
+                        marginTop = 4,
+                        children = {
+                            CreateCompactButton({
+                                text = "清空战绩",
+                                variant = "danger",
+                                isCompact = isCompact,
+                                height = isCompact and 28 or 32,
+                                paddingHorizontal = 14,
+                                onClick = function()
+                                    showResetConfirmModal_ = true
+                                    RequestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "关闭",
+                                variant = "primary",
+                                isCompact = isCompact,
+                                height = isCompact and 28 or 32,
+                                paddingHorizontal = 24,
+                                onClick = function()
+                                    showStatsModal_ = false
+                                    RequestRebuild()
+                                end,
+                            }),
+                        }
+                    }
+                }
+            }
+        }
+    }
+end
+
+-- ============================================================================
+-- 界面构建：多局挑战赛完赛大结算弹窗
+-- ============================================================================
+
+local function BuildSeriesOverModal()
+    if gameState_.phase ~= GameState.Phase.SERIES_OVER then
+        return nil
+    end
+
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+    local stats = gameState_.statsManager
+    local targetRounds = stats and stats.series.targetRounds or 4
+    local rankings = stats and stats:getSeriesRankings(gameState_.players) or {}
+
+    local rankRows = {}
+    local rankTitles = { "【冠军】", "【亚军】", "【季军】", "【殿军】" }
+    local rankBorders = {
+        { 245, 208, 97, 240 },  -- 金
+        { 203, 213, 225, 220 }, -- 银
+        { 217, 119, 6, 220 },   -- 铜
+        { 100, 116, 139, 180 }, -- 铁
+    }
+    local rankBgs = {
+        { 28, 56, 38, 230 },
+        { 22, 34, 52, 220 },
+        { 32, 26, 40, 220 },
+        { 18, 24, 34, 210 },
+    }
+
+    for _, item in ipairs(rankings) do
+        local r = item.rank or 1
+        local isHuman = (item.idx == 1)
+        local gainSign = (item.netGain >= 0) and "+" or ""
+        local gainStr = string.format("%s%d", gainSign, item.netGain)
+
+        table.insert(rankRows, UI.Panel {
+            width = "100%",
+            flexDirection = "row",
+            justifyContent = "space-between",
+            alignItems = "center",
+            paddingHorizontal = isCompact and 10 or 14,
+            paddingVertical = isCompact and 6 or 8,
+            backgroundColor = rankBgs[r] or rankBgs[4],
+            borderRadius = 8,
+            borderWidth = 1.2,
+            borderColor = rankBorders[r] or rankBorders[4],
+            children = {
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    gap = 8,
+                    children = {
+                        UI.Label {
+                            text = rankTitles[r] or string.format("第 %d 名", r),
+                            fontSize = isCompact and 12 or 14,
+                            fontColor = rankBorders[r] or { 226, 232, 240, 255 },
+                        },
+                        UI.Label {
+                            text = item.name,
+                            fontSize = isCompact and 13 or 15,
+                            fontColor = isHuman and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+                        },
+                    }
+                },
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    gap = 12,
+                    children = {
+                        UI.Label {
+                            text = string.format("本场净胜: %s 分", gainStr),
+                            fontSize = isCompact and 11 or 13,
+                            fontColor = (item.netGain >= 0) and { 74, 222, 128, 255 } or { 248, 113, 113, 255 },
+                        },
+                        UI.Label {
+                            text = string.format("最终总积分: %d", item.score),
+                            fontSize = isCompact and 11 or 13,
+                            fontColor = { 234, 214, 152, 255 },
+                        },
+                    }
+                }
+            }
+        })
+    end
+
+    local isHumanChampion = (rankings[1] and rankings[1].idx == 1)
+
+    return UI.Panel {
+        position = "absolute",
+        top = 0,
+        left = 0,
+        right = 0,
+        bottom = 0,
+        backgroundColor = { 4, 12, 10, 220 },
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "auto",
+        children = {
+            UI.Panel {
+                width = "92%",
+                maxWidth = 600,
+                padding = isCompact and 14 or 22,
+                gap = isCompact and 8 or 12,
+                backgroundColor = { 10, 22, 36, 252 },
+                borderRadius = 18,
+                borderWidth = 2,
+                borderColor = isHumanChampion and { 245, 208, 97, 255 } or { 218, 165, 32, 200 },
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = string.format("【%d 局挑战赛】全部完赛 · 颁奖盛典", targetRounds),
+                        fontSize = isCompact and 17 or 22,
+                        flexShrink = 1,
+                        fontColor = { 245, 208, 97, 255 },
+                    },
+                    UI.Label {
+                        text = isHumanChampion and "恭喜登顶全场总冠军！技术卓绝，傲视群雄！" or "本场挑战赛已决出胜负，全场最终排位结算如下：",
+                        fontSize = isCompact and 11 or 13,
+                        flexShrink = 1,
+                        fontColor = isHumanChampion and { 74, 222, 128, 255 } or { 203, 213, 225, 255 },
+                    },
+                    UI.Panel {
+                        width = "100%",
+                        gap = isCompact and 5 or 7,
+                        children = rankRows,
+                    },
+                    UI.Panel {
+                        flexDirection = "row",
+                        gap = isCompact and 8 or 12,
+                        marginTop = 6,
+                        justifyContent = "center",
+                        alignItems = "center",
+                        children = {
+                            CreateCompactButton({
+                                text = "查看详细战绩",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
+                                paddingHorizontal = 14,
+                                onClick = function()
+                                    showStatsModal_ = true
+                                    RequestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "再战一轮挑战赛",
+                                variant = "primary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
+                                paddingHorizontal = 16,
+                                onClick = function()
+                                    if stats then
+                                        stats:startNewSeries(gameState_.players)
+                                    end
+                                    StartNextRoundNow()
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "返回大厅",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
+                                paddingHorizontal = 14,
+                                onClick = function()
+                                    gameState_.phase = GameState.Phase.MENU
+                                    SaveManager.save(gameState_)
+                                    RequestRebuild()
+                                end,
+                            }),
+                        }
+                    }
+                }
+            }
+        }
+    }
+end
+
+-- ============================================================================
 -- 界面构建：大厅主菜单（人数选择、战绩档案与存档继续）
 -- ============================================================================
 
@@ -421,10 +1005,55 @@ local function BuildMenuView()
         }
     end
 
+    local function createSeriesOption(modeRounds, title, subtitle)
+        local curMode = gameState_.statsManager and gameState_.statsManager.series.targetRounds or 0
+        local isSelected = (curMode == modeRounds)
+        local bg = isSelected and { 16, 68, 48, 248 } or { 17, 30, 46, 232 }
+        local border = isSelected and { 234, 179, 8, 255 } or { 71, 85, 105, 165 }
+
+        return UI.Panel {
+            flex = 1,
+            flexShrink = 1,
+            maxWidth = isCompact and 168 or 195,
+            paddingHorizontal = isCompact and 8 or 14,
+            paddingVertical = isCompact and 5 or 8,
+            gap = 2,
+            backgroundColor = bg,
+            borderRadius = isCompact and 8 or 10,
+            borderWidth = isSelected and 2 or 1,
+            borderColor = border,
+            alignItems = "center",
+            onClick = function()
+                if gameState_.statsManager then
+                    gameState_.statsManager:setSeriesMode(modeRounds)
+                end
+                SaveManager.save(gameState_)
+                RequestRebuild()
+            end,
+            children = {
+                UI.Label {
+                    text = title,
+                    fontSize = isCompact and 12 or 14,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+                },
+                UI.Label {
+                    text = subtitle,
+                    fontSize = isCompact and 9 or 11,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
+                },
+            }
+        }
+    end
+
     local human = gameState_:getHumanPlayer()
     local currentScore = human and human.score or 1000
     local nextRoundNum = (gameState_.totalRounds or 0) + 1
     local hasActiveSnap = gameState_:hasSavedActiveRound()
+    local stats = gameState_.statsManager
+    local winRateStr = stats and stats:getWinRateText() or "0.0%"
+    local streak = stats and stats.career.currentStreak or 0
 
     -- 存档战绩档案栏
     local saveStatsBar = UI.Panel {
@@ -441,25 +1070,43 @@ local function BuildMenuView()
         gap = 8,
         children = {
             UI.Label {
-                text = string.format("生涯战绩  |  当前积分: %d  |  对局: %d  |  胜场: %d  |  最高翻倍: x%d",
-                    currentScore, gameState_.totalRounds or 0, gameState_.humanWins or 0, gameState_.maxMultiplier or 1),
-                fontSize = isCompact and 11 or 13,
+                text = string.format("生涯战绩  |  积分: %d  |  对局: %d  |  胜率: %s  |  连胜: %d  |  最高倍数: x%d",
+                    currentScore, gameState_.totalRounds or 0, winRateStr, streak, gameState_.maxMultiplier or 1),
+                fontSize = isCompact and 10 or 12,
                 flexShrink = 1,
                 fontColor = { 234, 214, 152, 255 },
             },
-            CreateCompactButton({
-                text = "重置战绩",
-                variant = "danger",
-                isCompact = true,
-                height = isCompact and 24 or 28,
-                paddingHorizontal = isCompact and 8 or 12,
-                fontSize = isCompact and 10 or 11,
-                onClick = function()
-                    SaveManager.clearSave(gameState_)
-                    ShowFeedback("存档与积分已重置为初始 1000 分状态")
-                    RequestRebuild()
-                end,
-            }),
+            UI.Panel {
+                flexDirection = "row",
+                gap = 6,
+                alignItems = "center",
+                children = {
+                    CreateCompactButton({
+                        text = "详细战绩",
+                        variant = "info",
+                        isCompact = true,
+                        height = isCompact and 24 or 28,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 10 or 11,
+                        onClick = function()
+                            showStatsModal_ = true
+                            RequestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "重置",
+                        variant = "danger",
+                        isCompact = true,
+                        height = isCompact and 24 or 28,
+                        paddingHorizontal = isCompact and 6 or 10,
+                        fontSize = isCompact and 10 or 11,
+                        onClick = function()
+                            showResetConfirmModal_ = true
+                            RequestRebuild()
+                        end,
+                    }),
+                }
+            }
         }
     }
 
@@ -509,6 +1156,9 @@ local function BuildMenuView()
         paddingHorizontal = isCompact and 18 or 26,
         onClick = function()
             gameState_:setupPlayers(gameState_.playerCount)
+            if gameState_.statsManager and gameState_.statsManager.series.targetRounds > 0 then
+                gameState_.statsManager:startNewSeries(gameState_.players)
+            end
             StartNextRoundNow()
         end,
     }))
@@ -579,6 +1229,19 @@ local function BuildMenuView()
     })
 
     table.insert(cardChildren, UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = isCompact and 8 or 14,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            createSeriesOption(0, "自由畅玩", "无限连玩 轻松切磋"),
+            createSeriesOption(4, "4 局速战", "4局计分 登顶冠军"),
+            createSeriesOption(8, "8 局争霸", "8局持久 锦标排位"),
+        }
+    })
+
+    table.insert(cardChildren, UI.Panel {
         flexDirection = "row",
         gap = isCompact and 8 or 12,
         marginTop = 2,
@@ -610,6 +1273,21 @@ local function BuildMenuView()
             children = cardChildren,
         }
     }
+
+    local seriesOverModal = BuildSeriesOverModal()
+    if seriesOverModal then
+        table.insert(menuChildren, seriesOverModal)
+    end
+
+    local statsModal = BuildStatsModal()
+    if statsModal then
+        table.insert(menuChildren, statsModal)
+    end
+
+    local resetConfirmModal = BuildResetConfirmModal()
+    if resetConfirmModal then
+        table.insert(menuChildren, resetConfirmModal)
+    end
 
     local rulesModal = BuildRulesModal()
     if rulesModal then
@@ -798,6 +1476,17 @@ local function BuildRoundOverModal()
                                 end,
                             }),
                             CreateCompactButton({
+                                text = "对局历史",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
+                                onClick = function()
+                                    showStatsModal_ = true
+                                    statsModalTab_ = "history"
+                                    RequestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
                                 text = "查看牌桌",
                                 variant = "info",
                                 isCompact = isCompact,
@@ -858,8 +1547,8 @@ local function BuildTableView()
             flexShrink = 1,
             children = {
                 UI.Label {
-                    text = string.format("第 %d 局 · %d人桌", gameState_.roundNumber or 1, gameState_.playerCount),
-                    fontSize = isCompact and 12 or 13,
+                    text = gameState_:getSeriesProgressText() .. string.format(" · %d人桌", gameState_.playerCount),
+                    fontSize = isCompact and 11 or 12,
                     flexShrink = 1,
                     fontColor = { 245, 208, 97, 255 },
                 }
@@ -945,6 +1634,19 @@ local function BuildTableView()
                         fontSize = isCompact and 11 or 12,
                         onClick = function()
                             SoundManager.toggleMute()
+                            RequestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "战绩",
+                        variant = "info",
+                        isCompact = true,
+                        height = isCompact and 26 or 30,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 11 or 12,
+                        onClick = function()
+                            SoundManager.play("select")
+                            showStatsModal_ = true
                             RequestRebuild()
                         end,
                     }),
@@ -1518,6 +2220,21 @@ local function BuildTableView()
     local roundOverModal = BuildRoundOverModal()
     if roundOverModal then
         table.insert(rootChildren, roundOverModal)
+    end
+
+    local seriesOverModal = BuildSeriesOverModal()
+    if seriesOverModal then
+        table.insert(rootChildren, seriesOverModal)
+    end
+
+    local statsModal = BuildStatsModal()
+    if statsModal then
+        table.insert(rootChildren, statsModal)
+    end
+
+    local resetConfirmModal = BuildResetConfirmModal()
+    if resetConfirmModal then
+        table.insert(rootChildren, resetConfirmModal)
     end
 
     local vfxOverlay = VfxManager.buildOverlayWidget(vp)

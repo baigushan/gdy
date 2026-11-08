@@ -65,6 +65,7 @@ function SaveManager.buildSavePayload(gameState)
         maxMultiplier = gameState.maxMultiplier or 1,
         dealerIdx = gameState.dealerIdx or 1,
         scoresByCount = scoresByCount,
+        statsData = gameState.statsManager and gameState.statsManager:serialize() or nil,
         activeRound = nil,
     }
 
@@ -176,6 +177,9 @@ function SaveManager.clearSave(gameState)
     gameState.dealerIdx = 1
     gameState.scoresByCount = {}
     gameState.savedActiveRound = nil
+    if gameState.statsManager then
+        gameState.statsManager:resetStats()
+    end
     for _, p in ipairs(gameState.players) do
         p.score = 1000
     end

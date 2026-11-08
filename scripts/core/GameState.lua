@@ -7,6 +7,7 @@ local Player = require("core/Player")
 local CardPattern = require("core/CardPattern")
 local CardAI = require("ai/CardAI")
 local SaveManager = require("core/SaveManager")
+local StatsManager = require("core/StatsManager")
 
 local GameState = {}
 GameState.__index = GameState
@@ -15,6 +16,7 @@ GameState.Phase = {
     MENU = "MENU",             -- 开局人数选择与存档继续菜单
     PLAYING = "PLAYING",       -- 对局进行中
     ROUND_OVER = "ROUND_OVER", -- 本局结算（可继续下一局接着玩）
+    SERIES_OVER = "SERIES_OVER", -- 多局挑战赛完赛大结算
 }
 
 local AI_NAMES = { "阿杰 (AI)", "小美 (AI)", "老王 (AI)" }
@@ -43,6 +45,9 @@ function GameState.new()
     self.statusMessage = ""    -- 桌面中央状态播报
     self.hintIndex = 0         -- 玩家点击提示的轮询索引
     self.replenishCount = 0    -- 补牌副数计数
+
+    -- 战绩与多局赛制数据管理
+    self.statsManager = StatsManager.new()
 
     -- 存档与多局连玩统计数据
     self.roundNumber = 1       -- 当前第几局
@@ -84,6 +89,18 @@ function GameState:applySaveData(data)
     self.dealerIdx = tonumber(data.dealerIdx) or 1
     if type(data.scoresByCount) == "table" then
         self.scoresByCount = data.scoresByCount
+    end
+    if type(data.statsData) == "table" and self.statsManager then
+        self.statsManager:deserialize(data.statsData)
+        if (self.statsManager.career.totalRounds or 0) > self.totalRounds then
+            self.totalRounds = self.statsManager.career.totalRounds
+        end
+        if (self.statsManager.career.totalWins or 0) > self.humanWins then
+            self.humanWins = self.statsManager.career.totalWins
+        end
+        if (self.statsManager.career.maxMultiplier or 1) > self.maxMultiplier then
+            self.maxMultiplier = self.statsManager.career.maxMultiplier
+        end
     end
     self.savedActiveRound = data.activeRound
 
@@ -380,6 +397,9 @@ function GameState:playCards(playerIdx, cards)
     if pattern.isBomb then
         self.bombCount = self.bombCount + 1
         self.multiplier = self.multiplier * pattern.multiplier
+        if self.statsManager then
+            self.statsManager:recordBomb(pattern.type)
+        end
         local logItem = string.format("%s 打出【%s】 倍数 x%d!", player.name, pattern.description, pattern.multiplier)
         table.insert(self.bombLogs, logItem)
         self.statusMessage = logItem
@@ -569,13 +589,26 @@ function GameState:settleRound(winnerIdx)
         end
     end
 
-    -- 更新生涯统计
-    self.totalRounds = (self.totalRounds or 0) + 1
-    if winnerIdx == 1 then
-        self.humanWins = (self.humanWins or 0) + 1
-    end
-    if maxRoundMultiplier > (self.maxMultiplier or 1) then
-        self.maxMultiplier = maxRoundMultiplier
+    -- 更新战绩流水与技术指标统计
+    if self.statsManager then
+        self.statsManager:recordRound(self)
+        self.totalRounds = self.statsManager.career.totalRounds or ((self.totalRounds or 0) + 1)
+        self.humanWins = self.statsManager.career.totalWins or self.humanWins
+        self.maxMultiplier = self.statsManager.career.maxMultiplier or self.maxMultiplier
+        if self.statsManager.series.targetRounds > 0 and self.statsManager.series.seriesCompleted then
+            self.phase = GameState.Phase.SERIES_OVER
+        else
+            self.phase = GameState.Phase.ROUND_OVER
+        end
+    else
+        self.totalRounds = (self.totalRounds or 0) + 1
+        if winnerIdx == 1 then
+            self.humanWins = (self.humanWins or 0) + 1
+        end
+        if maxRoundMultiplier > (self.maxMultiplier or 1) then
+            self.maxMultiplier = maxRoundMultiplier
+        end
+        self.phase = GameState.Phase.ROUND_OVER
     end
 
     local specialText = ""
@@ -603,6 +636,7 @@ function GameState:settleRound(winnerIdx)
         jokerNamesText = table.concat(jokerPenaltyPlayers, "、"),
         multiplier = self.multiplier,
         maxRoundMultiplier = maxRoundMultiplier,
+        isSeriesCompleted = (self.phase == GameState.Phase.SERIES_OVER),
     })
 end
 
@@ -703,6 +737,17 @@ function GameState:executeLastCardAutoTurn(playerIdx)
     else
         -- 极端兜底：自由领出且唯一手牌为单张大小王（王不可单出），自动摸1张牌配牌
         return self:performMandatoryDraw(playerIdx)
+    end
+end
+
+-- 获取当前赛制状态描述（如 "第 3/4 局 [4局挑战赛]" 或 "第 5 局 [自由畅玩]"）
+function GameState:getSeriesProgressText()
+    local target = self.statsManager and self.statsManager.series.targetRounds or 0
+    local curInSeries = self.statsManager and self.statsManager.series.currentRoundInSeries or 1
+    if target > 0 then
+        return string.format("第 %d/%d 局 [%d局挑战赛]", curInSeries, target, target)
+    else
+        return string.format("第 %d 局 [自由畅玩]", self.roundNumber or 1)
     end
 end
 
