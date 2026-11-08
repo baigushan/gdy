@@ -152,6 +152,17 @@ function MenuView.build(context)
     -- 底部操作按钮组
     local menuActionButtons = {
         CreateCompactButton({
+            text = "积分排行榜",
+            variant = "warning",
+            isCompact = isCompact,
+            height = isCompact and 32 or 38,
+            paddingHorizontal = isCompact and 14 or 20,
+            onClick = function()
+                context.showLeaderboardModal = true
+                context.requestRebuild()
+            end,
+        }),
+        CreateCompactButton({
             text = "玩法规则",
             variant = "secondary",
             isCompact = isCompact,
@@ -261,6 +272,42 @@ function MenuView.build(context)
             createCountOption(2, "极速对局", "2 人对决", "1 玩家 vs 1 电脑"),
             createCountOption(3, "经典模式", "3 人牌局", "1 玩家 vs 2 电脑"),
             createCountOption(4, "满桌竞技", "4 人满桌", "1 玩家 vs 3 电脑"),
+        }
+    })
+
+    -- 主界面实时积分榜极速预览横幅
+    local rankingList = gs.statsManager and gs.statsManager:getLeaderboardList() or {}
+    local rankPreviewParts = {}
+    for i = 1, math.min(3, #rankingList) do
+        local it = rankingList[i]
+        local prefix = (i == 1 and "冠军" or (i == 2 and "亚军" or "季军"))
+        table.insert(rankPreviewParts, string.format("【%s】%s: %d分", prefix, it.name, it.score))
+    end
+    local rankPreviewText = (#rankPreviewParts > 0)
+        and ("全场积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "  (点击查看)")
+        or "全场积分榜：记录所有选手积分与战绩 (点击查看)"
+
+    table.insert(cardChildren, UI.Panel {
+        width = "100%",
+        paddingHorizontal = isCompact and 8 or 12,
+        paddingVertical = isCompact and 4 or 6,
+        backgroundColor = { 20, 36, 52, 220 },
+        borderRadius = 8,
+        borderWidth = 1,
+        borderColor = { 234, 179, 8, 140 },
+        alignItems = "center",
+        justifyContent = "center",
+        onClick = function()
+            context.showLeaderboardModal = true
+            context.requestRebuild()
+        end,
+        children = {
+            UI.Label {
+                text = rankPreviewText,
+                fontSize = isCompact and 10 or 12,
+                flexShrink = 1,
+                fontColor = { 254, 240, 138, 255 },
+            }
         }
     })
 

@@ -154,7 +154,7 @@ function TableView.build(context)
                         end,
                     }),
                     CreateCompactButton({
-                        text = isCompact and "榜单" or "排行榜",
+                        text = "积分榜",
                         variant = "warning",
                         isCompact = true,
                         height = isCompact and 26 or 30,

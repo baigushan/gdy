@@ -691,6 +691,16 @@ function Modals.buildRoundOverModal(context)
                                 end,
                             }),
                             CreateCompactButton({
+                                text = "积分榜",
+                                variant = "warning",
+                                isCompact = isCompact,
+                                height = isCompact and 30 or 36,
+                                onClick = function()
+                                    context.showLeaderboardModal = true
+                                    context.requestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
                                 text = "对局历史",
                                 variant = "secondary",
                                 isCompact = isCompact,
