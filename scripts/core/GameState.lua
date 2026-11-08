@@ -8,6 +8,7 @@ local CardPattern = require("core/CardPattern")
 local CardAI = require("ai/CardAI")
 local SaveManager = require("core/SaveManager")
 local StatsManager = require("core/StatsManager")
+local CardTracker = require("core/CardTracker")
 
 local GameState = {}
 GameState.__index = GameState
@@ -48,6 +49,7 @@ function GameState.new()
 
     -- 战绩与多局赛制数据管理
     self.statsManager = StatsManager.new()
+    self.cardTracker = CardTracker.new()
 
     -- 存档与多局连玩统计数据
     self.roundNumber = 1       -- 当前第几局
@@ -236,6 +238,10 @@ function GameState:startNewRound()
     self.replenishCount = 0
     self.savedActiveRound = nil
 
+    if self.cardTracker then
+        self.cardTracker:resetForNewRound()
+    end
+
     if self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
         self.dealerIdx = 1
     end
@@ -373,6 +379,11 @@ function GameState:playCards(playerIdx, cards)
     player.lastAction = "PLAY"
     player.lastPlayedCards = cards
     player.lastPatternDesc = pattern.description
+
+    -- 记牌器实时统计扣减
+    if self.cardTracker then
+        self.cardTracker:recordCards(cards)
+    end
 
     -- 记录桌面当前最大牌
     self.tablePlay = {
@@ -681,7 +692,23 @@ function GameState:executeAITurn()
 
     local targetPattern = self.tablePlay and self.tablePlay.pattern or nil
     local minOpponent = self:getMinOpponentHandCount(self.currentTurnIdx)
-    local move = CardAI.decideMove(current, targetPattern, minOpponent)
+
+    local hasJoker = false
+    for _, c in ipairs(current.hand) do
+        if c.isJoker then
+            hasJoker = true
+            break
+        end
+    end
+
+    local aiContext = {
+        minOpponentCards = minOpponent,
+        tracker = self.cardTracker,
+        isShutoutRisk = (current.playCount == 0 and minOpponent <= 3),
+        hasJokerDumpUrgency = (hasJoker and minOpponent <= 2),
+    }
+
+    local move = CardAI.decideMove(current, targetPattern, aiContext)
 
     if move and #move > 0 then
         self:playCards(self.currentTurnIdx, move)

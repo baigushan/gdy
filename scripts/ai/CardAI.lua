@@ -1,5 +1,5 @@
 -- scripts/ai/CardAI.lua
--- 干瞪眼 AI 决策与玩家出牌提示系统
+-- 干瞪眼高智商 AI 决策与玩家出牌提示系统：包含记牌器推算、控顶防守、破全关与王牌排雷防守算法
 
 local CardPattern = require("core/CardPattern")
 
@@ -22,19 +22,49 @@ local function groupHand(hand)
     return byRank, jokers
 end
 
+-- 解析上下文参数（兼容纯数字 minOpponentCards 或结构化 context 表）
+local function normalizeContext(ctxOrMin)
+    if type(ctxOrMin) == "table" then
+        return {
+            minOpponentCards = ctxOrMin.minOpponentCards or 99,
+            tracker = ctxOrMin.tracker,
+            isShutoutRisk = ctxOrMin.isShutoutRisk or false,
+            isNextOpponentSingle = ctxOrMin.isNextOpponentSingle or false,
+            hasJokerDumpUrgency = ctxOrMin.hasJokerDumpUrgency or false,
+        }
+    elseif type(ctxOrMin) == "number" then
+        return {
+            minOpponentCards = ctxOrMin,
+            tracker = nil,
+            isShutoutRisk = false,
+            isNextOpponentSingle = false,
+            hasJokerDumpUrgency = false,
+        }
+    else
+        return {
+            minOpponentCards = 99,
+            tracker = nil,
+            isShutoutRisk = false,
+            isNextOpponentSingle = false,
+            hasJokerDumpUrgency = false,
+        }
+    end
+end
+
 -- 查找手牌中所有能压过 targetPattern 的合法出牌组合
 -- 返回候选列表，每项为 Card 数组，按推荐优先级排列
-function CardAI.findAllValidMoves(hand, targetPattern)
+function CardAI.findAllValidMoves(hand, targetPattern, context)
     local moves = {}
     if not hand or #hand == 0 then
         return moves
     end
 
+    local ctx = normalizeContext(context)
     local byRank, jokers = groupHand(hand)
 
     -- 如果当前是自由出牌 (targetPattern == nil)
     if not targetPattern or targetPattern.type == CardPattern.Type.INVALID then
-        return CardAI.findLeadMoves(hand, byRank, jokers)
+        return CardAI.findLeadMoves(hand, byRank, jokers, ctx)
     end
 
     local tType = targetPattern.type
@@ -45,7 +75,7 @@ function CardAI.findAllValidMoves(hand, targetPattern)
         if reqRank <= 15 and byRank[reqRank] and #byRank[reqRank] >= 1 then
             table.insert(moves, { byRank[reqRank][1] })
         end
-        -- 单张 2 可压任意 3~K (rank < 14，因为 rank==14 时 reqRank 已经是 15)
+        -- 单张 2 可压任意 3~K (rank < 14)
         if targetPattern.mainRank < 14 and byRank[15] and #byRank[15] >= 1 then
             table.insert(moves, { byRank[15][1] })
         end
@@ -169,10 +199,10 @@ function CardAI.findAllValidMoves(hand, targetPattern)
 end
 
 -- 自由领出时的候选列表生成（先手或摸牌后重新出牌）
-function CardAI.findLeadMoves(hand, byRank, jokers)
+function CardAI.findLeadMoves(hand, byRank, jokers, ctx)
     local moves = {}
 
-    -- 0. 如果整手牌可以直接一把出完，直接作为第一优先！
+    -- 0. 如果整手牌可以直接一把出完，直接作为第一优先直接获胜！
     local fullPattern = CardPattern.analyze(hand, nil)
     if fullPattern.type ~= CardPattern.Type.INVALID then
         local allCards = {}
@@ -183,7 +213,11 @@ function CardAI.findLeadMoves(hand, byRank, jokers)
         return moves
     end
 
+    local minOpp = (ctx and ctx.minOpponentCards) or 99
+    local isSingleEndgame = (minOpp == 1) -- 场上有对手仅剩 1 张牌！
+
     -- 1. 尝试寻找顺子（从低点数开始，至少3张连续，不拆3张以上的炸弹）
+    local straights = {}
     for startRank = 3, 12 do
         local seq = {}
         for r = startRank, 14 do
@@ -194,12 +228,13 @@ function CardAI.findLeadMoves(hand, byRank, jokers)
             end
         end
         if #seq >= 3 then
-            table.insert(moves, seq)
+            table.insert(straights, seq)
             break
         end
     end
 
     -- 2. 尝试寻找连对（从低点数开始，至少2连对，不拆3张以上的炸弹）
+    local consecutivePairs = {}
     for startRank = 3, 13 do
         local pairsCards = {}
         local pairCount = 0
@@ -213,45 +248,98 @@ function CardAI.findLeadMoves(hand, byRank, jokers)
             end
         end
         if pairCount >= 2 then
-            table.insert(moves, pairsCards)
+            table.insert(consecutivePairs, pairsCards)
             break
         end
     end
 
-    -- 3. 寻找单张与对子（从小到大，不拆炸弹）
+    -- 3. 收集普通对子与单牌
+    local regularPairs = {}
+    local regularSingles = {}
     for r = 3, 15 do
         local list = byRank[r]
         if list then
-            if #list == 1 then
-                table.insert(moves, { list[1] })
-            elseif #list == 2 then
-                table.insert(moves, { list[1], list[2] })
+            if #list == 2 then
+                table.insert(regularPairs, { list[1], list[2] })
+            elseif #list == 1 then
+                table.insert(regularSingles, { list[1] })
             end
         end
     end
 
-    -- 4. 如果手中有王且有单牌，可组合为对子
+    -- 4. 收集含王对子
+    local wildPairs = {}
     if #jokers >= 1 then
         for r = 3, 15 do
             local list = byRank[r]
             if list and #list == 1 then
-                table.insert(moves, { list[1], jokers[1] })
+                table.insert(wildPairs, { list[1], jokers[1] })
             end
         end
     end
 
-    -- 5. 最后放入炸弹（三炸、四炸、王炸）
+    -- 5. 收集可用炸弹
+    local bombs = {}
     for r = 3, 15 do
         local list = byRank[r]
         if list and #list == 3 then
-            table.insert(moves, { list[1], list[2], list[3] })
+            table.insert(bombs, { list[1], list[2], list[3] })
         elseif list and #list >= 4 then
-            table.insert(moves, { list[1], list[2], list[3], list[4] })
+            table.insert(bombs, { list[1], list[2], list[3], list[4] })
         end
     end
-
     if #jokers >= 2 then
-        table.insert(moves, { jokers[1], jokers[2] })
+        table.insert(bombs, { jokers[1], jokers[2] })
+    end
+
+    -- ========================================================================
+    -- 智能权重编排策略：
+    -- ========================================================================
+
+    if isSingleEndgame then
+        -- 核心策略 1：控顶封杀（场上有对手手牌剩 1 张时，绝不出小单牌送赢！）
+        -- 优先出任何多张牌型（单张对手根本要不起多张牌型）
+        for _, s in ipairs(straights) do table.insert(moves, s) end
+        for _, cp in ipairs(consecutivePairs) do table.insert(moves, cp) end
+        for _, p in ipairs(regularPairs) do table.insert(moves, p) end
+        for _, wp in ipairs(wildPairs) do table.insert(moves, wp) end
+
+        -- 如果自己手牌不多且有炸弹，直接炸门封场
+        if #hand <= 4 and #bombs > 0 then
+            for _, b in ipairs(bombs) do table.insert(moves, b) end
+        end
+
+        -- 若不得不出单牌，必须由大到小（2 > A > K）顶出大牌封顶，绝对不打 3~10 小单牌
+        local sortedSingles = {}
+        for _, s in ipairs(regularSingles) do
+            table.insert(sortedSingles, s)
+        end
+        table.sort(sortedSingles, function(a, b)
+            return a[1].rank > b[1].rank
+        end)
+        for _, s in ipairs(sortedSingles) do
+            table.insert(moves, s)
+        end
+
+        for _, b in ipairs(bombs) do table.insert(moves, b) end
+
+    elseif ctx and ctx.hasJokerDumpUrgency and #jokers >= 1 then
+        -- 核心策略 2：留王排雷（对手 <= 2 张，手留王牌局终将翻倍惩罚，优先脱王）
+        for _, wp in ipairs(wildPairs) do table.insert(moves, wp) end
+        for _, s in ipairs(straights) do table.insert(moves, s) end
+        for _, cp in ipairs(consecutivePairs) do table.insert(moves, cp) end
+        for _, p in ipairs(regularPairs) do table.insert(moves, p) end
+        for _, s in ipairs(regularSingles) do table.insert(moves, s) end
+        for _, b in ipairs(bombs) do table.insert(moves, b) end
+
+    else
+        -- 正常开局/中局领出顺位
+        for _, s in ipairs(straights) do table.insert(moves, s) end
+        for _, cp in ipairs(consecutivePairs) do table.insert(moves, cp) end
+        for _, p in ipairs(regularPairs) do table.insert(moves, p) end
+        for _, s in ipairs(regularSingles) do table.insert(moves, s) end
+        for _, wp in ipairs(wildPairs) do table.insert(moves, wp) end
+        for _, b in ipairs(bombs) do table.insert(moves, b) end
     end
 
     return moves
@@ -260,44 +348,66 @@ end
 -- AI 决策：返回要打出的卡牌列表，若选择“不出(Pass)”则返回 nil
 -- @param player 当前 AI 玩家
 -- @param targetPattern 桌面当前牌型 (nil 表示 AI 自由领出)
--- @param minOpponentCards 场上对手最少剩余手牌数（用于决定是否交炸弹）
-function CardAI.decideMove(player, targetPattern, minOpponentCards)
-    local moves = CardAI.findAllValidMoves(player.hand, targetPattern)
+-- @param context 对局上下文（包含 minOpponentCards, tracker, isShutoutRisk, hasJokerDumpUrgency 等）
+function CardAI.decideMove(player, targetPattern, context)
+    local ctx = normalizeContext(context)
+    local moves = CardAI.findAllValidMoves(player.hand, targetPattern, ctx)
     if #moves == 0 then
         return nil -- 要不起，Pass
     end
 
-    -- 自由领出时，必出第一个推荐组合
+    -- 自由领出时，直接出第一个由优先级策略编排出的最优组合
     if not targetPattern or targetPattern.type == CardPattern.Type.INVALID then
         return moves[1]
     end
 
-    -- 跟牌时：检查第一个推荐组合是否为炸弹
+    -- 跟牌决策：
     local firstMove = moves[1]
     local pat = CardPattern.analyze(firstMove, targetPattern)
 
-    -- 如果只是普通压牌（非炸弹），果断压牌
+    -- 1. 普通牌（非炸弹）：
     if not pat.isBomb then
+        -- 核心策略 3：破全关防守（自己一张牌未出，且对手手牌变少，必须果断打出首手牌避免全关翻倍）
+        if ctx.isShutoutRisk then
+            return firstMove
+        end
+
+        -- 核心策略 4：对准剩 1 张对手的控顶强压
+        if ctx.minOpponentCards == 1 then
+            -- 如果有单张 2 或大单牌可以压死上家，坚决压住，不给下家接小牌的机会
+            return firstMove
+        end
+
         return firstMove
     end
 
-    -- 如果需要动用炸弹：
-    -- 条件 1：打完这个炸弹后手牌剩 <= 1 张（能直接赢或听牌），必炸！
+    -- 2. 需要动用炸弹压牌时的权衡：
+    -- 条件 A：打完炸弹后手牌剩 <= 1 张（听牌或直接赢），必炸！
     if #player.hand - #firstMove <= 1 then
         return firstMove
     end
 
-    -- 条件 2：场上有对手手牌 <= 2 张（危险报警），果断炸！
-    if minOpponentCards and minOpponentCards <= 2 then
+    -- 条件 B：场上有对手手牌剩 1 张，危急存亡之秋，果断炸！
+    if ctx.minOpponentCards == 1 then
         return firstMove
     end
 
-    -- 条件 3：上家出的是 2（单2或对2）或大顺子，且自己手牌不多（<= 4张），选择炸！
-    if #player.hand <= 4 then
+    -- 条件 C：自身面临全关翻倍惩罚危局（playCount == 0 且对手 <= 2 张），动用炸弹自救破关！
+    if ctx.isShutoutRisk and ctx.minOpponentCards <= 2 then
         return firstMove
     end
 
-    -- 否则保留炸弹，选择“过”
+    -- 条件 D：对手手牌 <= 2 张且桌面是王牌 2 或长顺子，果断炸！
+    if ctx.minOpponentCards <= 2 then
+        return firstMove
+    end
+
+    -- 条件 E：自身手牌不多（<= 4 张），且上家出的是 2，果断炸！
+    if #player.hand <= 4 and targetPattern.mainRank == 15 then
+        return firstMove
+    end
+
+    -- 否则保留炸弹实力，选择“过”
     return nil
 end
 

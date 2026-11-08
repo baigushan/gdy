@@ -140,6 +140,20 @@ function TableView.build(context)
                         end,
                     }),
                     CreateCompactButton({
+                        id = "btn_toggle_tracker",
+                        text = context.showCardTracker and "记牌: 显" or "记牌: 隐",
+                        variant = context.showCardTracker and "warning" or "secondary",
+                        isCompact = true,
+                        height = isCompact and 26 or 30,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 11 or 12,
+                        onClick = function()
+                            SoundManager.play("select")
+                            context.showCardTracker = not context.showCardTracker
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
                         text = "战绩",
                         variant = "info",
                         isCompact = true,
@@ -279,20 +293,48 @@ function TableView.build(context)
         })
     end
 
-    local centerAreaChildren = {
-        UI.Panel {
-            id = "center_stage_card",
-            paddingHorizontal = isCompact and 10 or 18,
-            paddingVertical = isShort and 4 or (isCompact and 6 or 10),
-            backgroundColor = { 10, 36, 28, 220 },
-            borderRadius = 12,
-            borderWidth = 1.2,
-            borderColor = { 218, 165, 32, 115 },
+    local centerAreaChildren = {}
+
+    if context.showCardTracker and gs.cardTracker then
+        local trackerText = gs.cardTracker:getKeyCardsFormattedText(human and human.hand or nil)
+        table.insert(centerAreaChildren, UI.Panel {
+            id = "card_tracker_bar",
+            paddingHorizontal = isCompact and 8 or 12,
+            paddingVertical = 2,
+            backgroundColor = { 10, 26, 42, 235 },
+            borderRadius = 6,
+            borderWidth = 1,
+            borderColor = { 218, 165, 32, 160 },
+            flexDirection = "row",
             alignItems = "center",
-            gap = isShort and 3 or (isCompact and 4 or 6),
-            children = centerStageChildren,
-        }
-    }
+            gap = 6,
+            children = {
+                UI.Label {
+                    text = "【未见大牌】",
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 245, 208, 97, 255 },
+                },
+                UI.Label {
+                    text = trackerText,
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 226, 232, 240, 240 },
+                },
+            }
+        })
+    end
+
+    table.insert(centerAreaChildren, UI.Panel {
+        id = "center_stage_card",
+        paddingHorizontal = isCompact and 10 or 18,
+        paddingVertical = isShort and 4 or (isCompact and 6 or 10),
+        backgroundColor = { 10, 36, 28, 220 },
+        borderRadius = 12,
+        borderWidth = 1.2,
+        borderColor = { 218, 165, 32, 115 },
+        alignItems = "center",
+        gap = isShort and 3 or (isCompact and 4 or 6),
+        children = centerStageChildren,
+    })
 
     if gs.mustDrawBeforePlay and isHumanTurn then
         table.insert(centerAreaChildren, UI.Panel {

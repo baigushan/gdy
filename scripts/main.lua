@@ -27,6 +27,7 @@ local appState_ = {
     statsModalTab = "career",
     showResetConfirmModal = false,
     hideRoundOverModal = false,
+    showCardTracker = false,
     feedbackMsg = "",
     feedbackTimer = 0,
     aiTimer = 0,
