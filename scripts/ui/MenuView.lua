@@ -1,0 +1,379 @@
+-- scripts/ui/MenuView.lua
+-- 干瞪眼大厅主菜单界面：人数模式选择、赛制模式选择、生涯战绩速览条、开局与继续未完对局入口
+
+local UI = require("urhox-libs/UI")
+local SaveManager = require("core/SaveManager")
+local UICommon = require("ui/UICommon")
+local Modals = require("ui/Modals")
+
+local CreateCompactButton = UICommon.createCompactButton
+local GetViewportMetrics = UICommon.getViewportMetrics
+
+local MenuView = {}
+
+function MenuView.build(context)
+    local gs = context.gameState
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+    local isShort = vp.isShort
+
+    -- 人数模式卡片组件（2人 / 3人 / 4人）
+    local function createCountOption(count, badge, title, subtitle)
+        local isSelected = (gs.playerCount == count)
+        local bg = isSelected and { 16, 68, 48, 248 } or { 17, 30, 46, 232 }
+        local border = isSelected and { 234, 179, 8, 255 } or { 71, 85, 105, 165 }
+        local badgeBg = isSelected and { 218, 165, 32, 255 } or { 38, 52, 72, 230 }
+        local badgeTextCol = isSelected and { 15, 23, 42, 255 } or { 203, 213, 225, 255 }
+
+        return UI.Panel {
+            flex = 1,
+            flexShrink = 1,
+            maxWidth = isCompact and 168 or 195,
+            paddingHorizontal = isCompact and 8 or 14,
+            paddingVertical = isCompact and 7 or 12,
+            gap = isCompact and 3 or 5,
+            backgroundColor = bg,
+            borderRadius = isCompact and 10 or 14,
+            borderWidth = isSelected and 2.2 or 1,
+            borderColor = border,
+            alignItems = "center",
+            onClick = function()
+                gs:setupPlayers(count)
+                SaveManager.save(gs)
+                context.requestRebuild()
+            end,
+            children = {
+                UI.Panel {
+                    paddingHorizontal = isCompact and 6 or 9,
+                    paddingVertical = 1,
+                    backgroundColor = badgeBg,
+                    borderRadius = 6,
+                    flexShrink = 1,
+                    children = {
+                        UI.Label {
+                            text = badge,
+                            fontSize = isCompact and 10 or 11,
+                            flexShrink = 1,
+                            fontColor = badgeTextCol,
+                        }
+                    }
+                },
+                UI.Label {
+                    text = title,
+                    fontSize = isCompact and 14 or 17,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+                },
+                UI.Label {
+                    text = subtitle,
+                    fontSize = isCompact and 10 or 12,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
+                },
+            }
+        }
+    end
+
+    -- 赛制模式卡片组件（自由畅玩 / 4局速战 / 8局争霸）
+    local function createSeriesOption(modeRounds, title, subtitle)
+        local curMode = gs.statsManager and gs.statsManager.series.targetRounds or 0
+        local isSelected = (curMode == modeRounds)
+        local bg = isSelected and { 16, 68, 48, 248 } or { 17, 30, 46, 232 }
+        local border = isSelected and { 234, 179, 8, 255 } or { 71, 85, 105, 165 }
+
+        return UI.Panel {
+            flex = 1,
+            flexShrink = 1,
+            maxWidth = isCompact and 168 or 195,
+            paddingHorizontal = isCompact and 8 or 14,
+            paddingVertical = isCompact and 5 or 8,
+            gap = 2,
+            backgroundColor = bg,
+            borderRadius = isCompact and 8 or 10,
+            borderWidth = isSelected and 2 or 1,
+            borderColor = border,
+            alignItems = "center",
+            onClick = function()
+                if gs.statsManager then
+                    gs.statsManager:setSeriesMode(modeRounds)
+                end
+                SaveManager.save(gs)
+                context.requestRebuild()
+            end,
+            children = {
+                UI.Label {
+                    text = title,
+                    fontSize = isCompact and 12 or 14,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+                },
+                UI.Label {
+                    text = subtitle,
+                    fontSize = isCompact and 9 or 11,
+                    flexShrink = 1,
+                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
+                },
+            }
+        }
+    end
+
+    local human = gs:getHumanPlayer()
+    local currentScore = human and human.score or 1000
+    local nextRoundNum = (gs.totalRounds or 0) + 1
+    local hasActiveSnap = gs:hasSavedActiveRound()
+    local stats = gs.statsManager
+    local winRateStr = stats and stats:getWinRateText() or "0.0%"
+    local streak = stats and stats.career.currentStreak or 0
+
+    -- 存档战绩档案栏
+    local saveStatsBar = UI.Panel {
+        width = "100%",
+        paddingHorizontal = isCompact and 10 or 16,
+        paddingVertical = isCompact and 6 or 9,
+        backgroundColor = { 10, 46, 33, 225 },
+        borderRadius = 10,
+        borderWidth = 1,
+        borderColor = { 218, 165, 32, 135 },
+        flexDirection = "row",
+        justifyContent = "space-between",
+        alignItems = "center",
+        gap = 8,
+        children = {
+            UI.Label {
+                text = string.format("生涯战绩  |  积分: %d  |  对局: %d  |  胜率: %s  |  连胜: %d  |  最高倍数: x%d",
+                    currentScore, gs.totalRounds or 0, winRateStr, streak, gs.maxMultiplier or 1),
+                fontSize = isCompact and 10 or 12,
+                flexShrink = 1,
+                fontColor = { 234, 214, 152, 255 },
+            },
+            UI.Panel {
+                flexDirection = "row",
+                gap = 6,
+                alignItems = "center",
+                children = {
+                    CreateCompactButton({
+                        text = "详细战绩",
+                        variant = "info",
+                        isCompact = true,
+                        height = isCompact and 24 or 28,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 10 or 11,
+                        onClick = function()
+                            context.showStatsModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "重置",
+                        variant = "danger",
+                        isCompact = true,
+                        height = isCompact and 24 or 28,
+                        paddingHorizontal = isCompact and 6 or 10,
+                        fontSize = isCompact and 10 or 11,
+                        onClick = function()
+                            context.showResetConfirmModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            }
+        }
+    }
+
+    -- 底部操作按钮组
+    local menuActionButtons = {
+        CreateCompactButton({
+            text = "玩法规则",
+            variant = "secondary",
+            isCompact = isCompact,
+            height = isCompact and 32 or 38,
+            paddingHorizontal = isCompact and 14 or 20,
+            onClick = function()
+                context.showRulesModal = true
+                context.requestRebuild()
+            end,
+        }),
+    }
+
+    if hasActiveSnap then
+        local snap = gs.savedActiveRound
+        table.insert(menuActionButtons, CreateCompactButton({
+            text = string.format("继续未完牌局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
+            variant = "success",
+            isCompact = isCompact,
+            height = isCompact and 32 or 38,
+            paddingHorizontal = isCompact and 14 or 20,
+            onClick = function()
+                if gs:resumeActiveRound() then
+                    context.hideRoundOverModal = false
+                    context.feedbackMsg = ""
+                    context.aiTimer = 0
+                    context.requestRebuild()
+                end
+            end,
+        }))
+    end
+
+    local startBtnLabel = (gs.totalRounds > 0)
+        and string.format("开始第 %d 局 (%d人桌)", nextRoundNum, gs.playerCount)
+        or string.format("立即发牌开局 (%d人桌)", gs.playerCount)
+
+    table.insert(menuActionButtons, CreateCompactButton({
+        text = startBtnLabel,
+        variant = "primary",
+        isCompact = isCompact,
+        height = isCompact and 32 or 38,
+        paddingHorizontal = isCompact and 18 or 26,
+        onClick = function()
+            gs:setupPlayers(gs.playerCount)
+            if gs.statsManager and gs.statsManager.series.targetRounds > 0 then
+                gs.statsManager:startNewSeries(gs.players)
+            end
+            context.startNextRound()
+        end,
+    }))
+
+    local cardChildren = {
+        -- 顶部副标题铭牌
+        UI.Panel {
+            paddingHorizontal = 14,
+            paddingVertical = 2,
+            backgroundColor = { 20, 52, 40, 230 },
+            borderRadius = 12,
+            borderWidth = 1,
+            borderColor = { 218, 165, 32, 140 },
+            children = {
+                UI.Label {
+                    text = "STARE-AND-WAIT POKER  ·  经典扑克竞技",
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 245, 208, 97, 235 },
+                }
+            }
+        },
+        UI.Label {
+            text = "干  瞪  眼",
+            fontSize = isShort and 22 or (isCompact and 26 or 34),
+            fontColor = { 245, 208, 97, 255 },
+        },
+        saveStatsBar,
+    }
+
+    if not isShort then
+        table.insert(cardChildren, UI.Panel {
+            width = "100%",
+            paddingHorizontal = isCompact and 10 or 14,
+            paddingVertical = isCompact and 6 or 10,
+            backgroundColor = { 16, 29, 44, 210 },
+            borderRadius = 10,
+            borderWidth = 1,
+            borderColor = { 71, 85, 105, 110 },
+            gap = 3,
+            children = {
+                UI.Label {
+                    text = "核心法则：庄6闲5  |  压牌点数严格大1点（王牌 2 通压单牌 / 对2 通压对子）  |  大小王百搭",
+                    fontSize = isCompact and 11 or 12,
+                    flexShrink = 1,
+                    fontColor = { 241, 245, 249, 255 },
+                },
+                UI.Label {
+                    text = "翻倍机制：顺子3张起  |  连对2连起  |  无人接牌自动摸牌  |  炸弹/全关/春天/留王(大小王)均可翻倍叠加",
+                    fontSize = isCompact and 10 or 12,
+                    flexShrink = 1,
+                    fontColor = { 148, 163, 184, 255 },
+                },
+            }
+        })
+    end
+
+    table.insert(cardChildren, UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = isCompact and 8 or 14,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            createCountOption(2, "极速对局", "2 人对决", "1 玩家 vs 1 电脑"),
+            createCountOption(3, "经典模式", "3 人牌局", "1 玩家 vs 2 电脑"),
+            createCountOption(4, "满桌竞技", "4 人满桌", "1 玩家 vs 3 电脑"),
+        }
+    })
+
+    table.insert(cardChildren, UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = isCompact and 8 or 14,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            createSeriesOption(0, "自由畅玩", "无限连玩 轻松切磋"),
+            createSeriesOption(4, "4 局速战", "4局计分 登顶冠军"),
+            createSeriesOption(8, "8 局争霸", "8局持久 锦标排位"),
+        }
+    })
+
+    table.insert(cardChildren, UI.Panel {
+        flexDirection = "row",
+        gap = isCompact and 8 or 12,
+        marginTop = 2,
+        justifyContent = "center",
+        alignItems = "center",
+        children = menuActionButtons,
+    })
+
+    if context.feedbackMsg and context.feedbackMsg ~= "" then
+        table.insert(cardChildren, UI.Label {
+            text = context.feedbackMsg,
+            fontSize = isCompact and 11 or 13,
+            fontColor = { 74, 222, 128, 255 },
+        })
+    end
+
+    local menuChildren = {
+        UI.Panel {
+            width = "94%",
+            maxWidth = 650,
+            paddingHorizontal = isCompact and 14 or 24,
+            paddingVertical = isShort and 10 or (isCompact and 14 or 22),
+            gap = isShort and 6 or (isCompact and 9 or 13),
+            backgroundColor = { 10, 22, 35, 246 },
+            borderRadius = isCompact and 16 or 22,
+            borderWidth = 1.8,
+            borderColor = { 218, 165, 32, 210 },
+            alignItems = "center",
+            children = cardChildren,
+        }
+    }
+
+    local seriesOverModal = Modals.buildSeriesOverModal(context)
+    if seriesOverModal then
+        table.insert(menuChildren, seriesOverModal)
+    end
+
+    local statsModal = Modals.buildStatsModal(context)
+    if statsModal then
+        table.insert(menuChildren, statsModal)
+    end
+
+    local resetConfirmModal = Modals.buildResetConfirmModal(context)
+    if resetConfirmModal then
+        table.insert(menuChildren, resetConfirmModal)
+    end
+
+    local rulesModal = Modals.buildRulesModal(context)
+    if rulesModal then
+        table.insert(menuChildren, rulesModal)
+    end
+
+    return UI.Panel {
+        width = "100%",
+        height = "100%",
+        pointerEvents = "box-none",
+        backgroundColor = { 8, 34, 25, 255 },
+        justifyContent = "center",
+        alignItems = "center",
+        padding = isCompact and 8 or 18,
+        children = menuChildren,
+    }
+end
+
+return MenuView
