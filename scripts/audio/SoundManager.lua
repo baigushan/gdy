@@ -210,6 +210,14 @@ local function synthesizeAllSounds()
         local f = notes[idx]
         return math.sin(TWO_PI * f * t) * env * 0.60
     end)
+
+    -- 15. 倒计时打点音 (tick): 短促清脆木质打点声，用于最后5秒警示
+    soundBank_.tick = buildSound(0.045, function(t, p)
+        local env = envAD(p, 0.02, 3.5)
+        local tone = math.sin(TWO_PI * 1150 * t) * 0.65
+        local click = (math.random() * 2 - 1) * ((1 - p) ^ 5) * 0.35
+        return (tone + click) * env * 0.60
+    end)
 end
 
 -- 初始化音频节点池与合成音源

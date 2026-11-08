@@ -49,6 +49,7 @@ function GameState.new()
     -- 战绩与多局赛制数据管理
     self.statsManager = StatsManager.new()
     self.cardTracker = CardTracker.new()
+    self.turnTimeoutSec = 30   -- 回合思考倒计时秒数（固定 30 秒）
 
     -- 存档与多局连玩统计数据
     self.roundNumber = 1       -- 当前第几局
@@ -759,6 +760,82 @@ function GameState:executeLastCardAutoTurn(playerIdx)
         -- 极端兜底：自由领出且唯一手牌为单张大小王（王不可单出），自动摸1张牌配牌
         return self:performMandatoryDraw(playerIdx)
     end
+end
+
+-- 处理回合思考超时：自动过牌或替出
+function GameState:handleTurnTimeout(playerIdx)
+    if self.phase ~= GameState.Phase.PLAYING then
+        return false, "当前不在对局中"
+    end
+    if playerIdx ~= self.currentTurnIdx then
+        return false, "未轮到该玩家操作"
+    end
+
+    local player = self.players[playerIdx]
+    if not player then
+        return false, "玩家不存在"
+    end
+
+    -- 1. 若处于必须摸牌状态，超时自动完成摸牌
+    if self.mustDrawBeforePlay then
+        self.statusMessage = string.format("%s 思考超时，已自动摸牌", player.name)
+        return self:performMandatoryDraw(playerIdx)
+    end
+
+    -- 2. 若当前桌面有待压牌，超时自动过牌 (不出)
+    if not self:isFreeLead() then
+        local ok, msg = self:passTurn(playerIdx)
+        if ok then
+            self.statusMessage = string.format("%s 思考超时，已自动选择【不出】", player.name)
+            self:emitEvent("TIMEOUT_ACTION", {
+                playerIdx = playerIdx,
+                playerName = player.name,
+                action = "PASS",
+            })
+        end
+        return ok, msg
+    end
+
+    -- 3. 若为自由领出位（不能过牌），调用 AI 策略智能替玩家打出一手牌
+    local minOpponent = 99
+    for i, p in ipairs(self.players) do
+        if i ~= playerIdx and p:getHandCount() < minOpponent then
+            minOpponent = p:getHandCount()
+        end
+    end
+
+    local hasJoker = false
+    for _, c in ipairs(player.hand) do
+        if c.isJoker then
+            hasJoker = true
+            break
+        end
+    end
+
+    local aiContext = {
+        minOpponentCards = minOpponent,
+        tracker = self.cardTracker,
+        isShutoutRisk = (player.playCount == 0 and minOpponent <= 3),
+        hasJokerDumpUrgency = (hasJoker and minOpponent <= 2),
+    }
+
+    local decision = CardAI.decideMove(player, nil, aiContext)
+    if decision and #decision > 0 then
+        local ok, msg = self:playCards(playerIdx, decision)
+        if ok then
+            self.statusMessage = string.format("%s 思考超时，已智能替出【%s】", player.name, msg or "牌型")
+            self:emitEvent("TIMEOUT_ACTION", {
+                playerIdx = playerIdx,
+                playerName = player.name,
+                action = "PLAY",
+                cards = decision,
+            })
+        end
+        return ok, msg
+    end
+
+    -- 极端保底：自由领出但 AI 未返回有效牌型（例如手牌仅有单张大小王），自动摸牌
+    return self:performMandatoryDraw(playerIdx)
 end
 
 -- 获取当前局数描述（如 "第 3 局"）

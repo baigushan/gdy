@@ -31,6 +31,9 @@ local appState_ = {
     feedbackMsg = "",
     feedbackTimer = 0,
     aiTimer = 0,
+    turnTimer = 30,
+    lastTickSecond = -1,
+    lastTurnIdx = 1,
 }
 
 local function RequestRebuild()
@@ -47,7 +50,10 @@ local function StartNextRoundNow()
     appState_.hideRoundOverModal = false
     appState_.feedbackMsg = ""
     appState_.aiTimer = 0
+    appState_.turnTimer = (appState_.gameState and appState_.gameState.turnTimeoutSec) or 30
+    appState_.lastTickSecond = -1
     appState_.gameState:startNewRound()
+    appState_.lastTurnIdx = appState_.gameState.currentTurnIdx
     uiDirty_ = true
 end
 
@@ -97,6 +103,9 @@ local function HandleGameEvent(eventType, payload)
     elseif eventType == "ROUND_OVER" and payload then
         SoundManager.playForRoundOver(payload)
         VfxManager.onRoundOver(payload)
+        uiDirty_ = true
+    elseif eventType == "TIMEOUT_ACTION" and payload then
+        ShowFeedback(appState_.gameState.statusMessage)
         uiDirty_ = true
     end
 end
@@ -176,15 +185,25 @@ function HandleUpdate(eventType, eventData)
         end
     end
 
-    -- 2. 状态驱动 AI 思考与真人单张自动托管
+    -- 2. 状态驱动 AI 思考、真人单张自动托管与回合思考倒计时 (30秒)
     local gs = appState_.gameState
     if gs and gs.phase == GameState.Phase.PLAYING then
+        -- 回合切换时重置倒计时
+        if appState_.lastTurnIdx ~= gs.currentTurnIdx then
+            appState_.lastTurnIdx = gs.currentTurnIdx
+            appState_.turnTimer = gs.turnTimeoutSec or 30
+            appState_.lastTickSecond = -1
+            uiDirty_ = true
+        end
+
         local current = gs.players[gs.currentTurnIdx]
         if current and current.isAI then
             appState_.aiTimer = appState_.aiTimer + dt
             if appState_.aiTimer >= AI_THINK_DELAY then
                 appState_.aiTimer = 0
                 gs:executeAITurn(gs.currentTurnIdx)
+                appState_.turnTimer = gs.turnTimeoutSec or 30
+                appState_.lastTickSecond = -1
                 uiDirty_ = true
             end
         elseif current and not current.isAI and gs:isPlayerAutoTrust(1) then
@@ -192,13 +211,40 @@ function HandleUpdate(eventType, eventData)
             if appState_.aiTimer >= LAST_CARD_AUTO_DELAY then
                 appState_.aiTimer = 0
                 gs:executeLastCardAutoTurn(1)
+                appState_.turnTimer = gs.turnTimeoutSec or 30
+                appState_.lastTickSecond = -1
                 uiDirty_ = true
             end
-        else
+        elseif current and not current.isAI then
             appState_.aiTimer = 0
+            local prevSec = math.ceil(appState_.turnTimer)
+            appState_.turnTimer = appState_.turnTimer - dt
+            local curSec = math.ceil(appState_.turnTimer)
+
+            -- 每秒触发一次 UI 重建以平滑刷新倒计时数字
+            if curSec ~= prevSec then
+                uiDirty_ = true
+            end
+
+            -- 最后 5 秒（5, 4, 3, 2, 1）每秒触发一次警示打点音
+            if curSec <= 5 and curSec >= 1 and curSec ~= appState_.lastTickSecond then
+                appState_.lastTickSecond = curSec
+                SoundManager.play("tick", 1.0, 0.75)
+            end
+
+            -- 超时判定与自动过牌/替出
+            if appState_.turnTimer <= 0 then
+                appState_.turnTimer = gs.turnTimeoutSec or 30
+                appState_.lastTickSecond = -1
+                gs:handleTurnTimeout(1)
+                uiDirty_ = true
+            end
         end
     else
         appState_.aiTimer = 0
+        appState_.turnTimer = (gs and gs.turnTimeoutSec) or 30
+        appState_.lastTickSecond = -1
+        appState_.lastTurnIdx = gs and gs.currentTurnIdx or 1
     end
 
     -- 3. 按需触发 UI 重绘

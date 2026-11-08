@@ -456,6 +456,29 @@ function TableView.build(context)
         local canPass = not gs:isFreeLead()
         actionBarContent = {}
 
+        if not isAutoTrust then
+            local turnTimerSec = math.max(0, math.ceil(context.turnTimer or 30))
+            local isUrgent = (turnTimerSec <= 5)
+            local timerBadge = UI.Panel {
+                paddingHorizontal = isCompact and 8 or 12,
+                paddingVertical = 3,
+                backgroundColor = isUrgent and { 142, 24, 34, 245 } or { 15, 30, 48, 220 },
+                borderRadius = 6,
+                borderWidth = 1,
+                borderColor = isUrgent and { 248, 113, 113, 255 } or { 56, 189, 248, 130 },
+                flexShrink = 0,
+                children = {
+                    UI.Label {
+                        text = isUrgent and string.format("倒计时: %d秒 (即将超时)", turnTimerSec) or string.format("思考倒计时: %d秒", turnTimerSec),
+                        fontSize = isCompact and 11 or 12,
+                        flexShrink = 0,
+                        fontColor = isUrgent and { 254, 202, 202, 255 } or { 186, 230, 253, 255 },
+                    }
+                }
+            }
+            table.insert(actionBarContent, timerBadge)
+        end
+
         if canPass then
             table.insert(actionBarContent, CreateCompactButton({
                 id = "btn_pass",
@@ -470,6 +493,8 @@ function TableView.build(context)
                     else
                         context.feedbackMsg = ""
                         context.aiTimer = 0
+                        context.turnTimer = gs.turnTimeoutSec or 30
+                        context.lastTickSecond = -1
                         context.requestRebuild()
                     end
                 end,
@@ -489,6 +514,8 @@ function TableView.build(context)
                         context.showFeedback(msg)
                     else
                         context.feedbackMsg = ""
+                        context.turnTimer = gs.turnTimeoutSec or 30
+                        context.lastTickSecond = -1
                         context.requestRebuild()
                     end
                 end,
@@ -541,6 +568,8 @@ function TableView.build(context)
                     else
                         context.feedbackMsg = ""
                         context.aiTimer = 0
+                        context.turnTimer = gs.turnTimeoutSec or 30
+                        context.lastTickSecond = -1
                         context.requestRebuild()
                     end
                 end,
