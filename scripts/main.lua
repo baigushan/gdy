@@ -17,6 +17,7 @@ local uiRoot_ = nil
 local uiDirty_ = true
 local aiTimer_ = 0
 local AI_THINK_DELAY = 0.70 -- AI 思考间隔秒数
+local LAST_CARD_AUTO_DELAY = 0.42 -- 真人玩家只剩最后一张牌时自动托管间隔秒数
 
 local feedbackMsg_ = ""
 local feedbackTimer_ = 0
@@ -285,7 +286,7 @@ local function BuildRulesModal()
         "3. 【基础牌型】单牌、对子、顺子（最少 3 张连续，2 不进顺子）、连对（最少 2 连对，2 不进连对）。",
         "4. 【百搭大小王】大小王为百搭万能牌，不可单独打出，需配合普通牌组成对子、顺子、连对或炸弹。",
         "5. 【炸弹体系】王炸（双王）> 四炸（4张同点）> 三炸（3张同点）。炸弹可压任何普通牌；同级炸弹只需点数更大。",
-        "6. 【自动摸牌与补牌】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌，随后自由出牌；牌堆摸空默认自动补入一副新牌。",
+        "6. 【自动摸牌与单张托管】一圈无人接牌回到出牌人时，系统自动摸 1 张牌补充手牌；当手牌仅剩最后 1 张时自动开启【托管】，轮到回合自动出牌或过牌。",
         "7. 【倍数、全关、春天与留王】三炸 2 倍，四炸 4 倍，王炸 4 倍；其余家均未出牌触发【春天】翻 4 倍；部分玩家未出牌触发【全关】翻 2 倍、局终手留大小王触发【留王翻倍】（每张王翻 2 倍），全关与留王仅对触发玩家自身生效（不影响其他玩家），且均可叠加！",
         "8. 【存档与连玩】对局全程自动保存积分与半局进度；单局结束后由赢家下局坐庄，支持无限局连玩。",
     }
@@ -1169,12 +1170,28 @@ local function BuildTableView()
     }
 
     -- 4. 底部真人玩家操作台与手牌托盘（固定高度三层分区 + 单行自适应手牌，轮到玩家出牌时绝不换行或掉出屏幕）
+    local isAutoTrust = (isPlaying and gameState_:isPlayerAutoTrust(1))
     local selectedCards = human:getSelectedCards()
     local selectionPreviewText = isRoundOver and "本局已结束，可继续下一局"
         or (isHumanTurn and "轮到你出牌：请点击下方手牌选牌" or "等待对手行动（可点击手牌预选）")
     local selectionPreviewColor = isHumanTurn and { 245, 208, 97, 255 } or { 148, 163, 184, 255 }
 
-    if isPlaying and #selectedCards > 0 then
+    if isAutoTrust then
+        local lastCard = human.hand[1]
+        local canBeatLast = lastCard and CardPattern.canBeat({ lastCard }, targetPattern) or false
+        if isHumanTurn then
+            if canBeatLast then
+                selectionPreviewText = "最后 1 张牌【自动托管】— 可压牌，即将自动打出获胜..."
+                selectionPreviewColor = { 74, 222, 128, 255 }
+            else
+                selectionPreviewText = "最后 1 张牌【自动托管】— 无法压牌，即将自动选择不出..."
+                selectionPreviewColor = { 56, 189, 248, 255 }
+            end
+        else
+            selectionPreviewText = "剩最后 1 张牌【自动托管中】— 轮到你时将自动出牌或过牌"
+            selectionPreviewColor = { 56, 189, 248, 255 }
+        end
+    elseif isPlaying and #selectedCards > 0 then
         local canBeat, pat, reason = CardPattern.canBeat(selectedCards, targetPattern)
         if pat.type == CardPattern.Type.INVALID then
             selectionPreviewText = "已选" .. tostring(#selectedCards) .. "张：" .. (pat.description or "无效组合")
@@ -1403,6 +1420,25 @@ local function BuildTableView()
             }
         })
     end
+    if isAutoTrust then
+        table.insert(playerStatusLeftChildren, UI.Panel {
+            id = "badge_auto_trust",
+            paddingHorizontal = 6,
+            paddingVertical = 1,
+            backgroundColor = { 14, 116, 144, 240 },
+            borderRadius = 4,
+            borderWidth = 1,
+            borderColor = { 56, 189, 248, 220 },
+            flexShrink = 0,
+            children = {
+                UI.Label {
+                    text = "自动托管",
+                    fontSize = isCompact and 9 or 10,
+                    fontColor = { 224, 242, 254, 255 },
+                }
+            }
+        })
+    end
     table.insert(playerStatusLeftChildren, UI.Label {
         text = string.format("积分 %d   |   手牌 %d张", human.score, human:getHandCount()),
         fontSize = isCompact and 11 or 12,
@@ -1567,6 +1603,14 @@ function HandleUpdate(eventType, eventData)
                 if aiTimer_ >= AI_THINK_DELAY then
                     aiTimer_ = 0
                     gameState_:executeAITurn()
+                    uiDirty_ = true
+                end
+            elseif current and not current.isAI and gameState_:isPlayerAutoTrust(1) then
+                -- 只剩最后一张牌时，自动托管（能压则自动打出获胜，不能压则自动选择不出）
+                aiTimer_ = aiTimer_ + dt
+                if aiTimer_ >= LAST_CARD_AUTO_DELAY then
+                    aiTimer_ = 0
+                    gameState_:executeLastCardAutoTurn(1)
                     uiDirty_ = true
                 end
             end

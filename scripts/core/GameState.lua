@@ -401,6 +401,10 @@ function GameState:playCards(playerIdx, cards)
         return true, "获胜！"
     end
 
+    if not player.isAI and player:getHandCount() == 1 then
+        self.statusMessage = self.statusMessage .. "（仅剩最后 1 张，已开启自动托管）"
+    end
+
     -- 轮转到下家并自动保存进度
     self.currentTurnIdx = (self.currentTurnIdx % self.playerCount) + 1
     SaveManager.save(self)
@@ -649,6 +653,56 @@ function GameState:executeAITurn()
         self:playCards(self.currentTurnIdx, move)
     else
         self:passTurn(self.currentTurnIdx)
+    end
+end
+
+-- 判断指定玩家当前是否处于“仅剩最后一张牌”自动托管状态
+function GameState:isPlayerAutoTrust(playerIdx)
+    if self.phase ~= GameState.Phase.PLAYING then
+        return false
+    end
+    local p = self.players[playerIdx or 1]
+    if not p then
+        return false
+    end
+    return p:getHandCount() == 1
+end
+
+-- 执行“只剩最后一张牌”时的自动托管回合（能压则自动打出获胜，不能压则自动过牌）
+function GameState:executeLastCardAutoTurn(playerIdx)
+    if self.phase ~= GameState.Phase.PLAYING then
+        return false, "当前不在对局阶段"
+    end
+    playerIdx = playerIdx or self.currentTurnIdx
+    if playerIdx ~= self.currentTurnIdx then
+        return false, "还没轮到该玩家行动"
+    end
+
+    local player = self.players[playerIdx]
+    if not player or player:getHandCount() ~= 1 then
+        return false, "当前并非仅剩最后1张牌"
+    end
+
+    -- 若一圈无人接牌回到该玩家，先自动执行摸牌补充（摸牌后变为2张，自动退出单张托管由玩家自由出牌）
+    if self.mustDrawBeforePlay then
+        return self:performMandatoryDraw(playerIdx)
+    end
+
+    local lastCard = player.hand[1]
+    local targetPattern = self.tablePlay and self.tablePlay.pattern or nil
+    local canBeat = CardPattern.canBeat({ lastCard }, targetPattern)
+
+    if canBeat then
+        return self:playCards(playerIdx, { lastCard })
+    elseif not self:isFreeLead() then
+        local ok, msg = self:passTurn(playerIdx)
+        if ok and self.tablePlay ~= nil then
+            self.statusMessage = string.format("%s 剩最后 1 张牌【自动托管】：无法压牌，已自动选择【不出】", player.name)
+        end
+        return ok, msg
+    else
+        -- 极端兜底：自由领出且唯一手牌为单张大小王（王不可单出），自动摸1张牌配牌
+        return self:performMandatoryDraw(playerIdx)
     end
 end
 
