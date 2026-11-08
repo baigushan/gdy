@@ -1,17 +1,10 @@
 -- scripts/core/StatsManager.lua
--- 干瞪眼战绩与数据统计管理器：负责多局赛制、历史对局流水追踪与生涯技术指标统计
+-- 干瞪眼战绩与数据统计管理器：负责历史对局流水追踪与生涯技术指标统计
 
 local StatsManager = {}
 StatsManager.__index = StatsManager
 
 local MAX_HISTORY_COUNT = 20
-
--- 赛制模式常量定义
-StatsManager.SeriesMode = {
-    UNLIMITED = 0, -- 自由畅玩（无限局数）
-    FOUR_ROUNDS = 4, -- 4 局速战赛
-    EIGHT_ROUNDS = 8, -- 8 局争霸赛
-}
 
 function StatsManager.new()
     local self = setmetatable({}, StatsManager)
@@ -41,14 +34,6 @@ function StatsManager.new()
         },
     }
 
-    -- 当前多局比赛状态
-    self.series = {
-        targetRounds = StatsManager.SeriesMode.UNLIMITED, -- 目标总局数（0为无限）
-        currentRoundInSeries = 1,                         -- 当前在比赛中的局号
-        seriesInitialScores = {},                         -- 比赛开始时各玩家的底分
-        seriesCompleted = false,                          -- 本场多局赛是否已打完
-    }
-
     -- 历史对局流水列表（先进先出，保留最近 MAX_HISTORY_COUNT 局）
     self.history = {}
 
@@ -64,26 +49,6 @@ function StatsManager:getWinRateText()
     local wins = self.career.totalWins or 0
     local rate = (wins / total) * 100
     return string.format("%.1f%%", rate)
-end
-
--- 设置比赛赛制模式
-function StatsManager:setSeriesMode(targetRounds)
-    self.series.targetRounds = tonumber(targetRounds) or 0
-    self.series.currentRoundInSeries = 1
-    self.series.seriesCompleted = false
-    self.series.seriesInitialScores = {}
-end
-
--- 标记开始一轮新的系列赛（记录初始底分）
-function StatsManager:startNewSeries(players)
-    self.series.currentRoundInSeries = 1
-    self.series.seriesCompleted = false
-    self.series.seriesInitialScores = {}
-    if type(players) == "table" then
-        for idx, p in ipairs(players) do
-            self.series.seriesInitialScores[idx] = p.score
-        end
-    end
 end
 
 -- 记录炸弹触发（由 GameState:playCards 触发时调用）
@@ -194,45 +159,7 @@ function StatsManager:recordRound(gameState)
         table.remove(self.history)
     end
 
-    -- 3. 推进多局赛制进度
-    if self.series.targetRounds > 0 then
-        if self.series.currentRoundInSeries >= self.series.targetRounds then
-            self.series.seriesCompleted = true
-        else
-            self.series.currentRoundInSeries = self.series.currentRoundInSeries + 1
-        end
-    else
-        self.series.currentRoundInSeries = self.series.currentRoundInSeries + 1
-    end
-end
-
--- 获取整场多局赛的排名列表（按当前总积分从高到低排序）
-function StatsManager:getSeriesRankings(players)
-    local list = {}
-    for idx, p in ipairs(players or {}) do
-        local initScore = self.series.seriesInitialScores[idx] or 1000
-        local netGain = p.score - initScore
-        table.insert(list, {
-            idx = idx,
-            name = p.name,
-            isAI = p.isAI,
-            score = p.score,
-            netGain = netGain,
-        })
-    end
-
-    table.sort(list, function(a, b)
-        if a.score ~= b.score then
-            return a.score > b.score
-        end
-        return a.netGain > b.netGain
-    end)
-
-    for rank, item in ipairs(list) do
-        item.rank = rank
-    end
-
-    return list
+    -- 对局历史记录完成
 end
 
 -- 清空重置所有战绩与历史
@@ -252,9 +179,6 @@ function StatsManager:resetStats()
             ["4"] = { rounds = 0, wins = 0 },
         },
     }
-    self.series.currentRoundInSeries = 1
-    self.series.seriesCompleted = false
-    self.series.seriesInitialScores = {}
     self.history = {}
 end
 
@@ -262,7 +186,6 @@ end
 function StatsManager:serialize()
     return {
         career = self.career,
-        series = self.series,
         history = self.history,
     }
 end
@@ -301,15 +224,6 @@ function StatsManager:deserialize(data)
                     }
                 end
             end
-        end
-    end
-
-    if type(data.series) == "table" then
-        self.series.targetRounds = tonumber(data.series.targetRounds) or 0
-        self.series.currentRoundInSeries = tonumber(data.series.currentRoundInSeries) or 1
-        self.series.seriesCompleted = data.series.seriesCompleted or false
-        if type(data.series.seriesInitialScores) == "table" then
-            self.series.seriesInitialScores = data.series.seriesInitialScores
         end
     end
 

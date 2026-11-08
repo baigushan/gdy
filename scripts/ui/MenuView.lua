@@ -74,49 +74,6 @@ function MenuView.build(context)
         }
     end
 
-    -- 赛制模式卡片组件（自由畅玩 / 4局速战 / 8局争霸）
-    local function createSeriesOption(modeRounds, title, subtitle)
-        local curMode = gs.statsManager and gs.statsManager.series.targetRounds or 0
-        local isSelected = (curMode == modeRounds)
-        local bg = isSelected and { 16, 68, 48, 248 } or { 17, 30, 46, 232 }
-        local border = isSelected and { 234, 179, 8, 255 } or { 71, 85, 105, 165 }
-
-        return UI.Panel {
-            flex = 1,
-            flexShrink = 1,
-            maxWidth = isCompact and 168 or 195,
-            paddingHorizontal = isCompact and 8 or 14,
-            paddingVertical = isCompact and 5 or 8,
-            gap = 2,
-            backgroundColor = bg,
-            borderRadius = isCompact and 8 or 10,
-            borderWidth = isSelected and 2 or 1,
-            borderColor = border,
-            alignItems = "center",
-            onClick = function()
-                if gs.statsManager then
-                    gs.statsManager:setSeriesMode(modeRounds)
-                end
-                SaveManager.save(gs)
-                context.requestRebuild()
-            end,
-            children = {
-                UI.Label {
-                    text = title,
-                    fontSize = isCompact and 12 or 14,
-                    flexShrink = 1,
-                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
-                },
-                UI.Label {
-                    text = subtitle,
-                    fontSize = isCompact and 9 or 11,
-                    flexShrink = 1,
-                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
-                },
-            }
-        }
-    end
-
     local human = gs:getHumanPlayer()
     local currentScore = human and human.score or 1000
     local nextRoundNum = (gs.totalRounds or 0) + 1
@@ -226,9 +183,6 @@ function MenuView.build(context)
         paddingHorizontal = isCompact and 18 or 26,
         onClick = function()
             gs:setupPlayers(gs.playerCount)
-            if gs.statsManager and gs.statsManager.series.targetRounds > 0 then
-                gs.statsManager:startNewSeries(gs.players)
-            end
             context.startNextRound()
         end,
     }))
@@ -299,19 +253,6 @@ function MenuView.build(context)
     })
 
     table.insert(cardChildren, UI.Panel {
-        width = "100%",
-        flexDirection = "row",
-        gap = isCompact and 8 or 14,
-        justifyContent = "center",
-        alignItems = "center",
-        children = {
-            createSeriesOption(0, "自由畅玩", "无限连玩 轻松切磋"),
-            createSeriesOption(4, "4 局速战", "4局计分 登顶冠军"),
-            createSeriesOption(8, "8 局争霸", "8局持久 锦标排位"),
-        }
-    })
-
-    table.insert(cardChildren, UI.Panel {
         flexDirection = "row",
         gap = isCompact and 8 or 12,
         marginTop = 2,
@@ -343,11 +284,6 @@ function MenuView.build(context)
             children = cardChildren,
         }
     }
-
-    local seriesOverModal = Modals.buildSeriesOverModal(context)
-    if seriesOverModal then
-        table.insert(menuChildren, seriesOverModal)
-    end
 
     local statsModal = Modals.buildStatsModal(context)
     if statsModal then

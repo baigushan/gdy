@@ -731,11 +731,6 @@ function TableView.build(context)
         table.insert(rootChildren, roundOverModal)
     end
 
-    local seriesOverModal = Modals.buildSeriesOverModal(context)
-    if seriesOverModal then
-        table.insert(rootChildren, seriesOverModal)
-    end
-
     local statsModal = Modals.buildStatsModal(context)
     if statsModal then
         table.insert(rootChildren, statsModal)

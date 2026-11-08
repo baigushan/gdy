@@ -17,7 +17,6 @@ GameState.Phase = {
     MENU = "MENU",             -- 开局人数选择与存档继续菜单
     PLAYING = "PLAYING",       -- 对局进行中
     ROUND_OVER = "ROUND_OVER", -- 本局结算（可继续下一局接着玩）
-    SERIES_OVER = "SERIES_OVER", -- 多局挑战赛完赛大结算
 }
 
 local AI_NAMES = { "阿杰 (AI)", "小美 (AI)", "老王 (AI)" }
@@ -606,11 +605,6 @@ function GameState:settleRound(winnerIdx)
         self.totalRounds = self.statsManager.career.totalRounds or ((self.totalRounds or 0) + 1)
         self.humanWins = self.statsManager.career.totalWins or self.humanWins
         self.maxMultiplier = self.statsManager.career.maxMultiplier or self.maxMultiplier
-        if self.statsManager.series.targetRounds > 0 and self.statsManager.series.seriesCompleted then
-            self.phase = GameState.Phase.SERIES_OVER
-        else
-            self.phase = GameState.Phase.ROUND_OVER
-        end
     else
         self.totalRounds = (self.totalRounds or 0) + 1
         if winnerIdx == 1 then
@@ -619,8 +613,8 @@ function GameState:settleRound(winnerIdx)
         if maxRoundMultiplier > (self.maxMultiplier or 1) then
             self.maxMultiplier = maxRoundMultiplier
         end
-        self.phase = GameState.Phase.ROUND_OVER
     end
+    self.phase = GameState.Phase.ROUND_OVER
 
     local specialText = ""
     if self.isSpring then
@@ -767,15 +761,13 @@ function GameState:executeLastCardAutoTurn(playerIdx)
     end
 end
 
--- 获取当前赛制状态描述（如 "第 3/4 局 [4局挑战赛]" 或 "第 5 局 [自由畅玩]"）
+-- 获取当前局数描述（如 "第 3 局"）
+function GameState:getRoundProgressText()
+    return string.format("第 %d 局", self.roundNumber or 1)
+end
+
 function GameState:getSeriesProgressText()
-    local target = self.statsManager and self.statsManager.series.targetRounds or 0
-    local curInSeries = self.statsManager and self.statsManager.series.currentRoundInSeries or 1
-    if target > 0 then
-        return string.format("第 %d/%d 局 [%d局挑战赛]", curInSeries, target, target)
-    else
-        return string.format("第 %d 局 [自由畅玩]", self.roundNumber or 1)
-    end
+    return self:getRoundProgressText()
 end
 
 return GameState
