@@ -5,6 +5,7 @@ local UI = require("urhox-libs/UI")
 local GameState = require("core/GameState")
 local SaveManager = require("core/SaveManager")
 local UICommon = require("ui/UICommon")
+local LeaderboardModal = require("ui/LeaderboardModal")
 
 local CreateCompactButton = UICommon.createCompactButton
 local GetViewportMetrics = UICommon.getViewportMetrics
@@ -183,7 +184,7 @@ function Modals.buildResetConfirmModal(context)
 end
 
 -- ============================================================================
--- 3. 战绩档案与技术统计弹窗（生涯统计与历史流水双标签页）
+-- 3. 战绩档案与技术统计弹窗（全场积分榜、生涯统计与历史流水三标签页）
 -- ============================================================================
 
 function Modals.buildStatsModal(context)
@@ -196,9 +197,9 @@ function Modals.buildStatsModal(context)
     local stats = context.gameState.statsManager
     local career = stats and stats.career or {}
     local history = stats and stats.history or {}
+    local currentTab = context.statsModalTab or "career"
 
-    -- 标签页头部切换按钮
-    local isCareerTab = (context.statsModalTab == "career")
+    -- 标签页头部切换按钮 (排行榜 / 生涯统计 / 历史明细)
     local tabHeader = UI.Panel {
         width = "100%",
         flexDirection = "row",
@@ -207,22 +208,33 @@ function Modals.buildStatsModal(context)
         alignItems = "center",
         children = {
             CreateCompactButton({
-                text = "生涯技术统计",
-                variant = isCareerTab and "primary" or "secondary",
+                text = "全场积分榜",
+                variant = (currentTab == "leaderboard") and "primary" or "secondary",
                 isCompact = isCompact,
                 height = isCompact and 28 or 32,
-                paddingHorizontal = isCompact and 12 or 18,
+                paddingHorizontal = isCompact and 10 or 16,
+                onClick = function()
+                    context.statsModalTab = "leaderboard"
+                    context.requestRebuild()
+                end,
+            }),
+            CreateCompactButton({
+                text = "生涯技术统计",
+                variant = (currentTab == "career") and "primary" or "secondary",
+                isCompact = isCompact,
+                height = isCompact and 28 or 32,
+                paddingHorizontal = isCompact and 10 or 16,
                 onClick = function()
                     context.statsModalTab = "career"
                     context.requestRebuild()
                 end,
             }),
             CreateCompactButton({
-                text = string.format("对局历史流水 (%d局)", #history),
-                variant = (not isCareerTab) and "primary" or "secondary",
+                text = string.format("对局流水 (%d局)", #history),
+                variant = (currentTab == "history") and "primary" or "secondary",
                 isCompact = isCompact,
                 height = isCompact and 28 or 32,
-                paddingHorizontal = isCompact and 12 or 18,
+                paddingHorizontal = isCompact and 10 or 16,
                 onClick = function()
                     context.statsModalTab = "history"
                     context.requestRebuild()
@@ -233,7 +245,13 @@ function Modals.buildStatsModal(context)
 
     local bodyContent = nil
 
-    if isCareerTab then
+    if currentTab == "leaderboard" then
+        bodyContent = UI.Panel {
+            width = "100%",
+            gap = isCompact and 5 or 7,
+            children = LeaderboardModal.buildLeaderboardRows(stats, isCompact),
+        }
+    elseif currentTab == "career" then
         -- 1. 生涯技术统计内容
         local totalRounds = career.totalRounds or 0
         local totalWins = career.totalWins or 0
@@ -711,8 +729,10 @@ function Modals.buildRoundOverModal(context)
 end
 
 -- ============================================================================
--- 5. 多局挑战赛完赛大结算弹窗
+-- 5. 全场选手积分排行榜专属弹窗
 -- ============================================================================
+
+Modals.buildLeaderboardModal = LeaderboardModal.build
 
 function Modals.buildSeriesOverModal(context)
     return nil

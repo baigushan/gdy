@@ -120,13 +120,22 @@ function GameState:setupPlayers(count)
         table.insert(self.players, Player.new(i, AI_NAMES[i - 1] or ("电脑" .. i), true))
     end
 
-    -- 恢复该人数模式下的历史累计积分
+    -- 优先从全场排行榜档案恢复选手累计积分，保持跨模式积分统一与持久化
     local countKey = tostring(self.playerCount)
-    local savedScores = self.scoresByCount and self.scoresByCount[countKey]
-    if type(savedScores) == "table" then
-        for idx, p in ipairs(self.players) do
-            if savedScores[idx] then
-                p.score = tonumber(savedScores[idx]) or 1000
+    if self.statsManager and self.statsManager.leaderboard then
+        for _, p in ipairs(self.players) do
+            local entry = self.statsManager.leaderboard[p.name]
+            if entry and entry.score then
+                p.score = tonumber(entry.score) or 1000
+            end
+        end
+    else
+        local savedScores = self.scoresByCount and self.scoresByCount[countKey]
+        if type(savedScores) == "table" then
+            for idx, p in ipairs(self.players) do
+                if savedScores[idx] then
+                    p.score = tonumber(savedScores[idx]) or 1000
+                end
             end
         end
     end

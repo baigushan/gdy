@@ -37,6 +37,14 @@ function StatsManager.new()
     -- 历史对局流水列表（先进先出，保留最近 MAX_HISTORY_COUNT 局）
     self.history = {}
 
+    -- 全场选手积分排行榜常驻档案（记录所有选手积分、场次、胜场与单局最高）
+    self.leaderboard = {
+        ["你 (玩家)"] = { name = "你 (玩家)", isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["阿杰 (AI)"] = { name = "阿杰 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["小美 (AI)"] = { name = "小美 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["老王 (AI)"] = { name = "老王 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+    }
+
     return self
 end
 
@@ -159,7 +167,71 @@ function StatsManager:recordRound(gameState)
         table.remove(self.history)
     end
 
-    -- 对局历史记录完成
+    -- 3. 更新全场选手积分排行榜数据
+    if not self.leaderboard then
+        self.leaderboard = {}
+    end
+    for idx, p in ipairs(gameState.players) do
+        local entry = self.leaderboard[p.name]
+        if not entry then
+            entry = {
+                name = p.name,
+                isAI = p.isAI,
+                score = p.score,
+                rounds = 0,
+                wins = 0,
+                maxWinGain = 0,
+            }
+            self.leaderboard[p.name] = entry
+        end
+        entry.score = p.score
+        entry.rounds = (entry.rounds or 0) + 1
+        if idx == gameState.winnerIdx then
+            entry.wins = (entry.wins or 0) + 1
+        end
+        local delta = p.roundDeltaScore or 0
+        if delta > (entry.maxWinGain or 0) then
+            entry.maxWinGain = delta
+        end
+    end
+end
+
+-- 获取按积分从高到低排序的全场排行榜列表
+function StatsManager:getLeaderboardList()
+    local list = {}
+    for _, entry in pairs(self.leaderboard or {}) do
+        local rounds = entry.rounds or 0
+        local wins = entry.wins or 0
+        local winRateText = "0.0%"
+        if rounds > 0 then
+            winRateText = string.format("%.1f%%", (wins / rounds) * 100)
+        end
+        table.insert(list, {
+            name = entry.name,
+            isAI = entry.isAI,
+            score = entry.score or 1000,
+            rounds = rounds,
+            wins = wins,
+            winRateText = winRateText,
+            maxWinGain = entry.maxWinGain or 0,
+        })
+    end
+
+    table.sort(list, function(a, b)
+        if a.score ~= b.score then
+            return a.score > b.score
+        end
+        if a.wins ~= b.wins then
+            return a.wins > b.wins
+        end
+        return a.rounds > b.rounds
+    end)
+
+    for rank, item in ipairs(list) do
+        item.rank = rank
+    end
+
+    return list
 end
 
 -- 清空重置所有战绩与历史
@@ -179,6 +251,12 @@ function StatsManager:resetStats()
             ["4"] = { rounds = 0, wins = 0 },
         },
     }
+    self.leaderboard = {
+        ["你 (玩家)"] = { name = "你 (玩家)", isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["阿杰 (AI)"] = { name = "阿杰 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["小美 (AI)"] = { name = "小美 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["老王 (AI)"] = { name = "老王 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+    }
     self.history = {}
 end
 
@@ -187,6 +265,7 @@ function StatsManager:serialize()
     return {
         career = self.career,
         history = self.history,
+        leaderboard = self.leaderboard,
     }
 end
 
@@ -223,6 +302,22 @@ function StatsManager:deserialize(data)
                         wins = tonumber(v.wins) or 0,
                     }
                 end
+            end
+        end
+    end
+
+    if type(data.leaderboard) == "table" then
+        self.leaderboard = self.leaderboard or {}
+        for k, v in pairs(data.leaderboard) do
+            if type(v) == "table" then
+                self.leaderboard[k] = {
+                    name = v.name or tostring(k),
+                    isAI = (v.isAI == true),
+                    score = tonumber(v.score) or 1000,
+                    rounds = tonumber(v.rounds) or 0,
+                    wins = tonumber(v.wins) or 0,
+                    maxWinGain = tonumber(v.maxWinGain) or 0,
+                }
             end
         end
     end

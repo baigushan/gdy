@@ -154,6 +154,19 @@ function TableView.build(context)
                         end,
                     }),
                     CreateCompactButton({
+                        text = isCompact and "榜单" or "排行榜",
+                        variant = "warning",
+                        isCompact = true,
+                        height = isCompact and 26 or 30,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 11 or 12,
+                        onClick = function()
+                            SoundManager.play("select")
+                            context.showLeaderboardModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
                         text = "战绩",
                         variant = "info",
                         isCompact = true,
@@ -758,6 +771,11 @@ function TableView.build(context)
     local roundOverModal = Modals.buildRoundOverModal(context)
     if roundOverModal then
         table.insert(rootChildren, roundOverModal)
+    end
+
+    local leaderboardModal = Modals.buildLeaderboardModal(context)
+    if leaderboardModal then
+        table.insert(rootChildren, leaderboardModal)
     end
 
     local statsModal = Modals.buildStatsModal(context)

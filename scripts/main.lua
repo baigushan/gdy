@@ -24,6 +24,7 @@ local appState_ = {
     gameState = nil,
     showRulesModal = false,
     showStatsModal = false,
+    showLeaderboardModal = false,
     statsModalTab = "career",
     showResetConfirmModal = false,
     hideRoundOverModal = false,

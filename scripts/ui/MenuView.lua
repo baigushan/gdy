@@ -109,6 +109,18 @@ function MenuView.build(context)
                 alignItems = "center",
                 children = {
                     CreateCompactButton({
+                        text = "排行榜",
+                        variant = "warning",
+                        isCompact = true,
+                        height = isCompact and 24 or 28,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        fontSize = isCompact and 10 or 11,
+                        onClick = function()
+                            context.showLeaderboardModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
                         text = "详细战绩",
                         variant = "info",
                         isCompact = true,
@@ -284,6 +296,11 @@ function MenuView.build(context)
             children = cardChildren,
         }
     }
+
+    local leaderboardModal = Modals.buildLeaderboardModal(context)
+    if leaderboardModal then
+        table.insert(menuChildren, leaderboardModal)
+    end
 
     local statsModal = Modals.buildStatsModal(context)
     if statsModal then
