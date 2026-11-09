@@ -205,6 +205,9 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
 
+    -- 驱动音效场景更新 (推进播放状态与生命周期)
+    SoundManager.update(dt)
+
     -- 0. 视口尺寸变化检测与自适应重排
     local vp = UICommon.getViewportMetrics()
     if math.abs(vp.width - lastViewportW_) > 1 or math.abs(vp.height - lastViewportH_) > 1 then
