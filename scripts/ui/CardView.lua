@@ -229,6 +229,7 @@ end
 function CardView.createOpponentWidget(player, isCurrentTurn, opts)
     opts = opts or {}
     local isCompact = opts.isCompact or false
+    local isNarrow = opts.isNarrow or false
     local handCount = player:getHandCount()
     local isLowCards = (handCount <= 2 and handCount > 0)
 
@@ -263,7 +264,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
     -- 左侧席位徽章 + 名字 + 庄家金印
     local nameRowChildren = {
         UI.Panel {
-            paddingHorizontal = isCompact and 4 or 6,
+            paddingHorizontal = isNarrow and 3 or (isCompact and 4 or 6),
             paddingVertical = 1,
             backgroundColor = seatTheme.bg,
             borderRadius = 4,
@@ -273,14 +274,14 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             children = {
                 UI.Label {
                     text = seatTheme.tag,
-                    fontSize = isCompact and 9 or 10,
+                    fontSize = isNarrow and 8 or (isCompact and 9 or 10),
                     fontColor = { 241, 245, 249, 255 },
                 }
             }
         },
         UI.Label {
             text = player.name,
-            fontSize = isCompact and 12 or 13,
+            fontSize = isNarrow and 10 or (isCompact and 12 or 13),
             flexShrink = 1,
             fontColor = isCurrentTurn and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
         },
@@ -288,7 +289,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
 
     if player.isDealer then
         table.insert(nameRowChildren, UI.Panel {
-            paddingHorizontal = isCompact and 4 or 5,
+            paddingHorizontal = isNarrow and 3 or (isCompact and 4 or 5),
             paddingVertical = 1,
             backgroundColor = { 218, 165, 32, 255 },
             borderRadius = 4,
@@ -296,7 +297,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             children = {
                 UI.Label {
                     text = "庄",
-                    fontSize = isCompact and 9 or 10,
+                    fontSize = isNarrow and 8 or (isCompact and 9 or 10),
                     fontColor = { 15, 23, 42, 255 },
                 }
             }
@@ -308,11 +309,11 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             flexDirection = "row",
             alignItems = "center",
             flexShrink = 1,
-            gap = isCompact and 3 or 5,
+            gap = isNarrow and 2 or (isCompact and 3 or 5),
             children = nameRowChildren,
         },
         UI.Panel {
-            paddingHorizontal = isCompact and 5 or 7,
+            paddingHorizontal = isNarrow and 4 or (isCompact and 5 or 7),
             paddingVertical = 1,
             backgroundColor = isLowCards and { 185, 28, 28, 245 } or { 23, 43, 77, 235 },
             borderRadius = 5,
@@ -321,8 +322,8 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             flexShrink = 0,
             children = {
                 UI.Label {
-                    text = "余" .. tostring(handCount) .. "张",
-                    fontSize = isCompact and 10 or 11,
+                    text = isNarrow and (tostring(handCount) .. "张") or ("余" .. tostring(handCount) .. "张"),
+                    fontSize = isNarrow and 9 or (isCompact and 10 or 11),
                     fontColor = { 255, 255, 255, 255 },
                 }
             }
@@ -336,34 +337,34 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
             alignItems = "center",
             justifyContent = "space-between",
             width = "100%",
-            gap = 4,
+            gap = isNarrow and 2 or 4,
             children = headerRowChildren,
         },
-        -- 第二行：积分 + 当前行动状态胶囊（固定两行高度，绝不跳动）
+        -- 第二行：积分 + 当前行动状态胶囊（固定两行高度，移动端自适应收缩）
         UI.Panel {
             flexDirection = "row",
             alignItems = "center",
             justifyContent = "space-between",
             width = "100%",
-            marginTop = isCompact and 3 or 5,
-            gap = 4,
+            marginTop = isNarrow and 2 or (isCompact and 3 or 5),
+            gap = isNarrow and 2 or 4,
             children = {
                 UI.Label {
-                    text = "积分 " .. tostring(player.score),
-                    fontSize = isCompact and 10 or 11,
+                    text = isNarrow and tostring(player.score) or ("积分 " .. tostring(player.score)),
+                    fontSize = isNarrow and 9 or (isCompact and 10 or 11),
                     flexShrink = 1,
                     fontColor = { 234, 198, 118, 235 },
                 },
                 UI.Panel {
-                    paddingHorizontal = isCompact and 6 or 8,
+                    paddingHorizontal = isNarrow and 4 or (isCompact and 6 or 8),
                     paddingVertical = 1,
                     backgroundColor = actionBg,
-                    borderRadius = 6,
+                    borderRadius = 5,
                     flexShrink = 1,
                     children = {
                         UI.Label {
                             text = actionText,
-                            fontSize = isCompact and 10 or 11,
+                            fontSize = isNarrow and 9 or (isCompact and 10 or 11),
                             flexShrink = 1,
                             fontColor = actionColor,
                         }
@@ -373,12 +374,13 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
         }
     }
 
+    local maxW = isNarrow and 115 or (isCompact and 180 or 220)
     return UI.Panel {
         flex = 1,
         flexShrink = 1,
-        maxWidth = isCompact and 180 or 220,
-        paddingHorizontal = isCompact and 7 or 10,
-        paddingVertical = isCompact and 5 or 7,
+        maxWidth = maxW,
+        paddingHorizontal = isNarrow and 5 or (isCompact and 7 or 10),
+        paddingVertical = isNarrow and 4 or (isCompact and 5 or 7),
         backgroundColor = bgColor,
         borderRadius = isCompact and 9 or 12,
         borderWidth = isCurrentTurn and 2 or 1,

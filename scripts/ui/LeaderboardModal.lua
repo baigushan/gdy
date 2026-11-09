@@ -51,7 +51,8 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact, currentPlayerNa
                 UI.Panel {
                     flexDirection = "row",
                     alignItems = "center",
-                    gap = isCompact and 6 or 10,
+                    flexShrink = 1,
+                    gap = isCompact and 4 or 8,
                     children = {
                         UI.Label {
                             text = medalText,
@@ -60,17 +61,18 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact, currentPlayerNa
                         },
                         UI.Label {
                             text = item.name,
-                            fontSize = isCompact and 12 or 14,
+                            fontSize = isCompact and 11 or 14,
+                            flexShrink = 1,
                             fontColor = isMe and { 254, 240, 138, 255 } or { 241, 245, 249, 255 },
                         },
                         UI.Panel {
-                            paddingHorizontal = 5,
+                            paddingHorizontal = 4,
                             paddingVertical = 1,
                             backgroundColor = isMe and { 234, 179, 8, 220 } or { 56, 189, 248, 160 },
                             borderRadius = 4,
                             children = {
                                 UI.Label {
-                                    text = isMe and "我 (玩家)" or "全服玩家",
+                                    text = isMe and "我" or "全服",
                                     fontSize = 9,
                                     fontColor = isMe and { 15, 23, 42, 255 } or { 255, 255, 255, 255 },
                                 }
@@ -81,16 +83,16 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact, currentPlayerNa
                 UI.Panel {
                     flexDirection = "row",
                     alignItems = "center",
-                    gap = isCompact and 8 or 14,
+                    gap = isCompact and 6 or 12,
                     children = {
                         UI.Label {
-                            text = string.format("%d战%d胜 (%s)", item.rounds, item.wins, item.winRateText),
+                            text = string.format("%d胜 (%s)", item.wins, item.winRateText),
                             fontSize = isCompact and 10 or 12,
                             fontColor = { 148, 163, 184, 255 },
                         },
                         UI.Label {
                             text = string.format("%d 分", item.score),
-                            fontSize = isCompact and 13 or 15,
+                            fontSize = isCompact and 12 or 15,
                             fontColor = { 253, 224, 71, 255 },
                         },
                     }
@@ -137,6 +139,180 @@ function LeaderboardModal.build(context)
     end
     local rankRows = LeaderboardModal.buildLeaderboardRows(stats, isCompact, customName)
 
+    local dialogCard = UI.Panel {
+        width = "94%",
+        maxWidth = 660,
+        maxHeight = isShort and "94%" or "90%",
+        padding = isCompact and 10 or 18,
+        gap = isShort and 5 or (isCompact and 7 or 10),
+        backgroundColor = { 11, 24, 38, 252 },
+        borderRadius = 16,
+        borderWidth = 1.8,
+        borderColor = { 218, 165, 32, 220 },
+        alignItems = "center",
+        children = {
+            -- 标题区
+            UI.Panel {
+                alignItems = "center",
+                gap = 2,
+                children = {
+                    UI.Label {
+                        text = "干瞪眼 · 全服玩家积分风云榜",
+                        fontSize = isCompact and 16 or 19,
+                        fontColor = { 245, 208, 97, 255 },
+                    },
+                    UI.Label {
+                        text = "全服真实玩家实时天梯排行 · 仅真实玩家参与 · 联网实时同步 · 绝无虚假数据",
+                        fontSize = isCompact and 10 or 12,
+                        fontColor = { 148, 163, 184, 230 },
+                    },
+                }
+            },
+
+            -- 我的个人天梯段位卡片（支持自定义改名）
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                justifyContent = "space-between",
+                alignItems = "center",
+                paddingHorizontal = isCompact and 8 or 14,
+                paddingVertical = isCompact and 5 or 8,
+                backgroundColor = { 14, 40, 28, 230 },
+                borderRadius = 10,
+                borderWidth = 1.2,
+                borderColor = { 234, 179, 8, 180 },
+                children = {
+                    UI.Panel {
+                        gap = 2,
+                        flexShrink = 1,
+                        children = {
+                            UI.Label {
+                                text = string.format("我的全服排位: 【第 %d 名】 (共 %d 位全服玩家)", myRankInfo.rank or 1, myRankInfo.total or 1),
+                                fontSize = isCompact and 11 or 13,
+                                flexShrink = 1,
+                                fontColor = { 254, 240, 138, 255 },
+                            },
+                            UI.Label {
+                                text = string.format("昵称:【%s】  积分:%d分  战绩:%d胜",
+                                    customName, myRankInfo.score or 1000, myRankInfo.wins or 0),
+                                fontSize = isCompact and 10 or 11,
+                                flexShrink = 1,
+                                fontColor = { 203, 213, 225, 230 },
+                            },
+                        }
+                    },
+                    CreateCompactButton({
+                        text = "修改名称",
+                        variant = "warning",
+                        isCompact = true,
+                        height = isCompact and 28 or 30,
+                        paddingHorizontal = isCompact and 8 or 12,
+                        onClick = function()
+                            context.showChangeNameModal = true
+                            context.tempInputName = customName
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            },
+
+            -- 滚动全服排行榜条目列表
+            UI.Panel {
+                width = "100%",
+                maxHeight = isShort and 170 or (isCompact and 220 or 290),
+                overflow = "scroll",
+                gap = isCompact and 4 or 6,
+                children = rankRows,
+            },
+
+            -- 底部操作按钮（移动端自适应折行，防止截断）
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                flexWrap = "wrap",
+                justifyContent = "center",
+                gap = isCompact and 6 or 10,
+                marginTop = 4,
+                children = {
+                    CreateCompactButton({
+                        text = "刷新全服榜",
+                        variant = "secondary",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 100 or nil,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 12,
+                        onClick = function()
+                            if gs and gs.statsManager and gs.statsManager.fetchCloudLeaderboard then
+                                gs.statsManager:fetchCloudLeaderboard(function()
+                                    if context.showFeedback then
+                                        context.showFeedback("全服真实排行榜已刷新！")
+                                    end
+                                    context.requestRebuild()
+                                end)
+                            end
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "自定义名称",
+                        variant = "warning",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 100 or nil,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 12,
+                        onClick = function()
+                            context.showChangeNameModal = true
+                            context.tempInputName = customName
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "技术统计",
+                        variant = "info",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 100 or nil,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 12,
+                        onClick = function()
+                            context.showLeaderboardModal = false
+                            context.showStatsModal = true
+                            context.statsModalTab = "career"
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "关闭榜单",
+                        variant = "primary",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 100 or nil,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 16,
+                        onClick = function()
+                            context.showLeaderboardModal = false
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            }
+        }
+    }
+
+    local safeDialog = UI.SafeAreaView {
+        width = "100%",
+        height = "100%",
+        edges = "all",
+        nativeMenuInset = true,
+        pointerEvents = "box-none",
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            dialogCard,
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -148,151 +324,7 @@ function LeaderboardModal.build(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "92%",
-                maxWidth = 660,
-                padding = isCompact and 10 or 18,
-                gap = isShort and 5 or (isCompact and 7 or 10),
-                backgroundColor = { 11, 24, 38, 252 },
-                borderRadius = 16,
-                borderWidth = 1.8,
-                borderColor = { 218, 165, 32, 220 },
-                alignItems = "center",
-                children = {
-                    -- 标题区
-                    UI.Panel {
-                        alignItems = "center",
-                        gap = 2,
-                        children = {
-                            UI.Label {
-                                text = "干瞪眼 · 全服玩家积分风云榜",
-                                fontSize = isCompact and 16 or 19,
-                                fontColor = { 245, 208, 97, 255 },
-                            },
-                            UI.Label {
-                                text = "全服真实玩家实时天梯排行 · 仅真实玩家参与 · 联网实时同步 · 绝无虚假数据",
-                                fontSize = isCompact and 10 or 12,
-                                fontColor = { 148, 163, 184, 230 },
-                            },
-                        }
-                    },
-
-                    -- 我的个人天梯段位卡片（支持自定义改名）
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        justifyContent = "space-between",
-                        alignItems = "center",
-                        paddingHorizontal = isCompact and 10 or 14,
-                        paddingVertical = isCompact and 5 or 8,
-                        backgroundColor = { 14, 40, 28, 230 },
-                        borderRadius = 10,
-                        borderWidth = 1.2,
-                        borderColor = { 234, 179, 8, 180 },
-                        children = {
-                            UI.Panel {
-                                gap = 2,
-                                children = {
-                                    UI.Label {
-                                        text = string.format("我的全服排位: 【第 %d 名】 (共 %d 位全服玩家)", myRankInfo.rank or 1, myRankInfo.total or 1),
-                                        fontSize = isCompact and 11 or 13,
-                                        fontColor = { 254, 240, 138, 255 },
-                                    },
-                                    UI.Label {
-                                        text = string.format("当前玩家昵称: 【%s】   当前积分: %d 分   战绩: %d战%d胜",
-                                            customName, myRankInfo.score or 1000, myRankInfo.rounds or 0, myRankInfo.wins or 0),
-                                        fontSize = isCompact and 10 or 11,
-                                        fontColor = { 203, 213, 225, 230 },
-                                    },
-                                }
-                            },
-                            CreateCompactButton({
-                                text = "修改名称",
-                                variant = "warning",
-                                isCompact = true,
-                                height = isCompact and 26 or 30,
-                                paddingHorizontal = isCompact and 10 or 14,
-                                onClick = function()
-                                    context.showChangeNameModal = true
-                                    context.tempInputName = customName
-                                    context.requestRebuild()
-                                end,
-                            }),
-                        }
-                    },
-
-                    -- 滚动全服排行榜条目列表
-                    UI.Panel {
-                        width = "100%",
-                        maxHeight = isShort and 180 or (isCompact and 230 or 290),
-                        overflow = "scroll",
-                        gap = isCompact and 4 or 6,
-                        children = rankRows,
-                    },
-
-                    -- 底部操作按钮
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = isCompact and 6 or 10,
-                        marginTop = 4,
-                        children = {
-                            CreateCompactButton({
-                                text = "刷新全服榜",
-                                variant = "secondary",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 34,
-                                paddingHorizontal = 12,
-                                onClick = function()
-                                    if gs and gs.statsManager and gs.statsManager.fetchCloudLeaderboard then
-                                        gs.statsManager:fetchCloudLeaderboard(function()
-                                            if context.showFeedback then
-                                                context.showFeedback("全服真实排行榜已刷新！")
-                                            end
-                                            context.requestRebuild()
-                                        end)
-                                    end
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "自定义名称",
-                                variant = "warning",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 34,
-                                paddingHorizontal = 14,
-                                onClick = function()
-                                    context.showChangeNameModal = true
-                                    context.tempInputName = customName
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "详细技术统计",
-                                variant = "info",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 34,
-                                paddingHorizontal = 14,
-                                onClick = function()
-                                    context.showLeaderboardModal = false
-                                    context.showStatsModal = true
-                                    context.statsModalTab = "career"
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "关闭榜单",
-                                variant = "primary",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 34,
-                                paddingHorizontal = 18,
-                                onClick = function()
-                                    context.showLeaderboardModal = false
-                                    context.requestRebuild()
-                                end,
-                            }),
-                        }
-                    }
-                }
-            }
+            safeDialog,
         }
     }
 end

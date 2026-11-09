@@ -100,124 +100,256 @@ function TableView.build(context)
         })
     end
 
-    local topBar = UI.Panel {
-        id = "top_bar",
-        width = "100%",
-        flexShrink = 0,
-        paddingHorizontal = isCompact and 10 or 16,
-        paddingVertical = isCompact and 5 or 7,
-        backgroundColor = { 7, 22, 17, 248 },
-        borderWidth = 1,
-        borderColor = { 218, 165, 32, 75 },
-        flexDirection = "row",
-        justifyContent = "space-between",
-        alignItems = "center",
-        children = {
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                flexShrink = 1,
-                gap = isCompact and 6 or 10,
-                children = topBarLeftChildren,
-            },
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                flexShrink = 0,
-                gap = isCompact and 6 or 8,
-                children = {
-                    CreateCompactButton({
-                        id = "btn_toggle_mute",
-                        text = SoundManager.isMuted() and "音效: 关" or "音效: 开",
-                        variant = SoundManager.isMuted() and "secondary" or "info",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.toggleMute()
-                            context.requestRebuild()
-                        end,
-                    }),
-                    CreateCompactButton({
-                        id = "btn_toggle_tracker",
-                        text = context.showCardTracker and "记牌: 显" or "记牌: 隐",
-                        variant = context.showCardTracker and "warning" or "secondary",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.play("select")
-                            context.showCardTracker = not context.showCardTracker
-                            context.requestRebuild()
-                        end,
-                    }),
-                    CreateCompactButton({
-                        text = "全服榜",
-                        variant = "warning",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.play("select")
-                            context.showLeaderboardModal = true
-                            context.requestRebuild()
-                        end,
-                    }),
-                    CreateCompactButton({
-                        text = "战绩",
-                        variant = "info",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.play("select")
-                            context.showStatsModal = true
-                            context.requestRebuild()
-                        end,
-                    }),
-                    CreateCompactButton({
-                        text = "规则",
-                        variant = "secondary",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.play("select")
-                            context.showRulesModal = true
-                            context.requestRebuild()
-                        end,
-                    }),
-                    CreateCompactButton({
-                        text = isCompact and "大厅" or "保存回大厅",
-                        variant = "secondary",
-                        isCompact = true,
-                        height = isCompact and 26 or 30,
-                        paddingHorizontal = isCompact and 8 or 12,
-                        fontSize = isCompact and 11 or 12,
-                        onClick = function()
-                            SoundManager.play("select")
-                            SaveManager.save(gs)
-                            gs.phase = GameState.Phase.MENU
-                            context.requestRebuild()
-                        end,
-                    }),
+    local topBar
+    if vp.isNarrow then
+        -- 移动端竖屏/窄屏自适应双行导航栏：第一行基础状态+大厅快捷入口，第二行全功能工具栏均分填充
+        local topBarStatusRow = UI.Panel {
+            width = "100%",
+            flexDirection = "row",
+            justifyContent = "space-between",
+            alignItems = "center",
+            children = {
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    gap = 4,
+                    flexShrink = 1,
+                    children = topBarLeftChildren,
+                },
+                CreateCompactButton({
+                    text = "大厅",
+                    variant = "secondary",
+                    isCompact = true,
+                    height = 28,
+                    paddingHorizontal = 10,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.play("select")
+                        SaveManager.save(gs)
+                        gs.phase = GameState.Phase.MENU
+                        context.requestRebuild()
+                    end,
+                }),
+            }
+        }
+
+        local topBarToolsRow = UI.Panel {
+            width = "100%",
+            flexDirection = "row",
+            gap = 4,
+            alignItems = "center",
+            children = {
+                CreateCompactButton({
+                    id = "btn_toggle_mute",
+                    text = SoundManager.isMuted() and "音:关" or "音:开",
+                    variant = SoundManager.isMuted() and "secondary" or "info",
+                    isCompact = true,
+                    flex = 1,
+                    height = 28,
+                    paddingHorizontal = 4,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.toggleMute()
+                        context.requestRebuild()
+                    end,
+                }),
+                CreateCompactButton({
+                    id = "btn_toggle_tracker",
+                    text = context.showCardTracker and "记牌:显" or "记牌:隐",
+                    variant = context.showCardTracker and "warning" or "secondary",
+                    isCompact = true,
+                    flex = 1,
+                    height = 28,
+                    paddingHorizontal = 4,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.play("select")
+                        context.showCardTracker = not context.showCardTracker
+                        context.requestRebuild()
+                    end,
+                }),
+                CreateCompactButton({
+                    text = "全服榜",
+                    variant = "warning",
+                    isCompact = true,
+                    flex = 1,
+                    height = 28,
+                    paddingHorizontal = 4,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.play("select")
+                        context.showLeaderboardModal = true
+                        context.requestRebuild()
+                    end,
+                }),
+                CreateCompactButton({
+                    text = "战绩",
+                    variant = "info",
+                    isCompact = true,
+                    flex = 1,
+                    height = 28,
+                    paddingHorizontal = 4,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.play("select")
+                        context.showStatsModal = true
+                        context.requestRebuild()
+                    end,
+                }),
+                CreateCompactButton({
+                    text = "规则",
+                    variant = "secondary",
+                    isCompact = true,
+                    flex = 1,
+                    height = 28,
+                    paddingHorizontal = 4,
+                    fontSize = 11,
+                    onClick = function()
+                        SoundManager.play("select")
+                        context.showRulesModal = true
+                        context.requestRebuild()
+                    end,
+                }),
+            }
+        }
+
+        topBar = UI.Panel {
+            id = "top_bar",
+            width = "100%",
+            flexShrink = 0,
+            paddingHorizontal = 8,
+            paddingVertical = 4,
+            backgroundColor = { 7, 22, 17, 248 },
+            borderWidth = 1,
+            borderColor = { 218, 165, 32, 75 },
+            flexDirection = "column",
+            gap = 4,
+            children = {
+                topBarStatusRow,
+                topBarToolsRow,
+            }
+        }
+    else
+        topBar = UI.Panel {
+            id = "top_bar",
+            width = "100%",
+            flexShrink = 0,
+            paddingHorizontal = isCompact and 10 or 16,
+            paddingVertical = isCompact and 5 or 7,
+            backgroundColor = { 7, 22, 17, 248 },
+            borderWidth = 1,
+            borderColor = { 218, 165, 32, 75 },
+            flexDirection = "row",
+            justifyContent = "space-between",
+            alignItems = "center",
+            children = {
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    flexShrink = 1,
+                    gap = isCompact and 6 or 10,
+                    children = topBarLeftChildren,
+                },
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    flexShrink = 0,
+                    gap = isCompact and 6 or 8,
+                    children = {
+                        CreateCompactButton({
+                            id = "btn_toggle_mute",
+                            text = SoundManager.isMuted() and "音效: 关" or "音效: 开",
+                            variant = SoundManager.isMuted() and "secondary" or "info",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.toggleMute()
+                                context.requestRebuild()
+                            end,
+                        }),
+                        CreateCompactButton({
+                            id = "btn_toggle_tracker",
+                            text = context.showCardTracker and "记牌: 显" or "记牌: 隐",
+                            variant = context.showCardTracker and "warning" or "secondary",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.play("select")
+                                context.showCardTracker = not context.showCardTracker
+                                context.requestRebuild()
+                            end,
+                        }),
+                        CreateCompactButton({
+                            text = "全服榜",
+                            variant = "warning",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.play("select")
+                                context.showLeaderboardModal = true
+                                context.requestRebuild()
+                            end,
+                        }),
+                        CreateCompactButton({
+                            text = "战绩",
+                            variant = "info",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.play("select")
+                                context.showStatsModal = true
+                                context.requestRebuild()
+                            end,
+                        }),
+                        CreateCompactButton({
+                            text = "规则",
+                            variant = "secondary",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.play("select")
+                                context.showRulesModal = true
+                                context.requestRebuild()
+                            end,
+                        }),
+                        CreateCompactButton({
+                            text = isCompact and "大厅" or "保存回大厅",
+                            variant = "secondary",
+                            isCompact = true,
+                            height = isCompact and 28 or 30,
+                            paddingHorizontal = isCompact and 8 or 12,
+                            fontSize = isCompact and 11 or 12,
+                            onClick = function()
+                                SoundManager.play("select")
+                                SaveManager.save(gs)
+                                gs.phase = GameState.Phase.MENU
+                                context.requestRebuild()
+                            end,
+                        }),
+                    }
                 }
             }
         }
-    }
+    end
 
-    -- 2. AI 对手席位行（固定单行紧凑高度）
+    -- 2. AI 对手席位行（自适应紧凑高度，防窄屏折行）
     local opponentWidgets = {}
     for idx = 2, gs.playerCount do
         local aiPlayer = gs.players[idx]
         local isAiTurn = (isPlaying and gs.currentTurnIdx == idx)
         table.insert(opponentWidgets, CardView.createOpponentWidget(aiPlayer, isAiTurn, {
             isCompact = isCompact,
+            isNarrow = vp.isNarrow,
         }))
     end
 
@@ -228,10 +360,10 @@ function TableView.build(context)
         flexDirection = "row",
         justifyContent = "center",
         alignItems = "center",
-        paddingHorizontal = isCompact and 6 or 12,
+        paddingHorizontal = vp.isNarrow and 4 or (isCompact and 6 or 12),
         paddingTop = isCompact and 3 or 5,
         paddingBottom = 2,
-        gap = isCompact and 8 or 16,
+        gap = vp.isNarrow and 4 or (isCompact and 8 or 16),
         children = opponentWidgets,
     }
 
@@ -438,8 +570,8 @@ function TableView.build(context)
         end
     end
 
-    -- 固定高度的操作按钮行（无论 AI 回合还是玩家回合，高度完全一致，杜绝手牌位置跳动或下掉）
-    local actionBarHeight = isCompact and 32 or 36
+    -- 移动端触控友好型操作栏高度与按钮尺寸（触控最小高度 34px，主行动按钮 36-38px）
+    local actionBarHeight = vp.isNarrow and 34 or (isCompact and 32 or 36)
     local actionBarContent
     if isRoundOver then
         actionBarContent = {
@@ -449,6 +581,7 @@ function TableView.build(context)
                 variant = "info",
                 isCompact = isCompact,
                 height = actionBarHeight,
+                paddingHorizontal = 14,
                 onClick = function()
                     context.hideRoundOverModal = false
                     context.requestRebuild()
@@ -460,6 +593,7 @@ function TableView.build(context)
                 variant = "primary",
                 isCompact = isCompact,
                 height = actionBarHeight,
+                paddingHorizontal = 18,
                 onClick = function()
                     context.startNextRound()
                 end,
@@ -475,6 +609,8 @@ function TableView.build(context)
             local timerBadge = UI.Panel {
                 paddingHorizontal = isCompact and 8 or 12,
                 paddingVertical = 3,
+                height = actionBarHeight,
+                justifyContent = "center",
                 backgroundColor = isUrgent and { 142, 24, 34, 245 } or { 15, 30, 48, 220 },
                 borderRadius = 6,
                 borderWidth = 1,
@@ -498,7 +634,9 @@ function TableView.build(context)
                 text = "不出 (过)",
                 variant = "secondary",
                 isCompact = isCompact,
+                minWidth = vp.isNarrow and 68 or 72,
                 height = actionBarHeight,
+                paddingHorizontal = 10,
                 onClick = function()
                     local ok, msg = gs:passTurn(1)
                     if not ok then
@@ -520,7 +658,9 @@ function TableView.build(context)
                 text = "点击摸牌 (补1张)",
                 variant = "warning",
                 isCompact = isCompact,
+                minWidth = vp.isNarrow and 100 or 120,
                 height = actionBarHeight,
+                paddingHorizontal = 16,
                 onClick = function()
                     local ok, msg = gs:performMandatoryDraw(1)
                     if not ok then
@@ -539,7 +679,9 @@ function TableView.build(context)
                 text = "提示",
                 variant = "warning",
                 isCompact = isCompact,
+                minWidth = vp.isNarrow and 52 or 60,
                 height = actionBarHeight,
+                paddingHorizontal = 10,
                 onClick = function()
                     SoundManager.play("select")
                     local ok, msg = gs:triggerHint()
@@ -556,7 +698,9 @@ function TableView.build(context)
                 text = "重选",
                 variant = "info",
                 isCompact = isCompact,
+                minWidth = vp.isNarrow and 52 or 60,
                 height = actionBarHeight,
+                paddingHorizontal = 10,
                 onClick = function()
                     SoundManager.play("select")
                     human:clearSelection()
@@ -565,11 +709,14 @@ function TableView.build(context)
             }))
             table.insert(actionBarContent, CreateCompactButton({
                 id = "btn_play",
-                text = "出牌",
+                text = "立即出牌",
                 variant = "primary",
                 isCompact = isCompact,
+                minWidth = vp.isNarrow and 88 or 92,
                 height = actionBarHeight,
-                paddingHorizontal = isCompact and 20 or 26,
+                paddingHorizontal = isCompact and 16 or 22,
+                fontSize = isCompact and 12 or 13,
+                fontWeight = "bold",
                 onClick = function()
                     if #selectedCards == 0 then
                         context.showFeedback("请先选牌后再点击出牌")
@@ -614,25 +761,26 @@ function TableView.build(context)
     local actionBarRow = UI.Panel {
         id = "action_bar_row",
         width = "100%",
-        height = actionBarHeight,
+        minHeight = actionBarHeight,
         flexShrink = 0,
         flexDirection = "row",
+        flexWrap = vp.isNarrow and "wrap" or "no-wrap",
         justifyContent = "center",
         alignItems = "center",
-        gap = isCompact and 8 or 12,
+        gap = vp.isNarrow and 6 or (isCompact and 8 or 12),
         children = actionBarContent,
     }
 
     -- 动态计算手牌单行自适应尺寸（保证任意张数手牌始终在一行内完整显示，绝不换行掉出屏幕）
     local handCount = math.max(1, #human.hand)
-    local availHandW = math.max(240, vp.width - (isCompact and 20 or 36))
+    local availHandW = math.max(220, vp.width - (vp.isNarrow and 14 or (isCompact and 20 or 36)))
     local cardGap = (handCount <= 6) and (isCompact and 5 or 6)
-        or ((handCount <= 9) and (isCompact and 3 or 4) or 2)
+        or ((handCount <= 9) and (isCompact and 3 or 4) or (vp.isNarrow and 1 or 2))
     local maxCardWByWidth = math.floor((availHandW - (handCount - 1) * cardGap) / handCount)
-    local maxCardWByScreen = isShort and 50 or (isCompact and 58 or 66)
-    local cardW = math.max(32, math.min(maxCardWByScreen, maxCardWByWidth))
+    local maxCardWByScreen = isShort and 48 or (vp.isNarrow and 52 or (isCompact and 58 or 66))
+    local cardW = math.max(24, math.min(maxCardWByScreen, maxCardWByWidth))
     local cardH = math.floor(cardW * 1.38)
-    local liftOffset = isShort and 8 or (isCompact and 10 or 14)
+    local liftOffset = isShort and 7 or (isCompact and 9 or 13)
 
     -- 构建真人手牌列表
     local handCardWidgets = {}
@@ -761,11 +909,25 @@ function TableView.build(context)
         }
     }
 
+    -- 移动端安全区容器（自动规避水滴屏、挖孔、刘海以及 TapTap 原生右上角胶囊菜单）
+    local safeContent = UI.SafeAreaView {
+        width = "100%",
+        height = "100%",
+        edges = "all",
+        nativeMenuInset = true,
+        pointerEvents = "box-none",
+        justifyContent = "space-between",
+        alignItems = "center",
+        children = {
+            topBar,
+            opponentsRow,
+            centerArea,
+            bottomArea,
+        }
+    }
+
     local rootChildren = {
-        topBar,
-        opponentsRow,
-        centerArea,
-        bottomArea,
+        safeContent,
     }
 
     local roundOverModal = Modals.buildRoundOverModal(context)

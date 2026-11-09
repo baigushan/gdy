@@ -7,7 +7,7 @@ local CardPattern = require("core/CardPattern")
 
 local UICommon = {}
 
--- 获取当前屏幕逻辑尺寸与移动端紧凑模式判定
+-- 获取当前屏幕逻辑尺寸与移动端全场景自适应度量（屏幕比例、横竖屏、安全区）
 function UICommon.getViewportMetrics()
     local w = (UI.GetWidth and UI.GetWidth()) or 0
     local h = (UI.GetHeight and UI.GetHeight()) or 0
@@ -20,22 +20,35 @@ function UICommon.getViewportMetrics()
     if w <= 0 then w = 960 end
     if h <= 0 then h = 540 end
 
-    local isNarrow = (w < 700)
-    local isShort = (h < 500)
+    local isPortrait = (h > w)
+    local isNarrow = (w < 720)
+    local isVeryNarrow = (w < 500)
+    local isShort = (h < 520)
+    local isVeryShort = (h < 400)
     local isCompact = isNarrow or isShort
+    local isMobile = isCompact or isPortrait
+
     return {
         width = w,
         height = h,
+        isPortrait = isPortrait,
         isNarrow = isNarrow,
+        isVeryNarrow = isVeryNarrow,
         isShort = isShort,
+        isVeryShort = isVeryShort,
         isCompact = isCompact,
+        isMobile = isMobile,
     }
 end
 
--- 创建高质感按钮（纯文字与色彩层级，无任何特殊图标，高度恒定不撑破布局）
+-- 创建高质感按钮（纯文字与色彩层级，强化移动端触控目标大小、防误触、防文字截断）
 function UICommon.createCompactButton(opts)
     local variant = opts.variant or "secondary"
     local isCompact = opts.isCompact or false
+
+    local defaultHeight = isCompact and 34 or 38
+    local defaultPaddingH = isCompact and 10 or 16
+    local defaultFontSize = isCompact and 12 or 13
 
     local bgColor = { 24, 36, 54, 238 }
     local borderColor = { 100, 116, 139, 195 }
@@ -55,7 +68,7 @@ function UICommon.createCompactButton(opts)
         textColor = { 240, 253, 244, 255 }
         borderW = 1.5
     elseif variant == "warning" then
-        -- 琥珀暖金按钮（智能提示）
+        -- 琥珀暖金按钮（智能提示/排行榜）
         bgColor = { 110, 56, 18, 238 }
         borderColor = { 245, 158, 11, 225 }
         textColor = { 254, 243, 199, 255 }
@@ -74,23 +87,34 @@ function UICommon.createCompactButton(opts)
         borderW = 1
     end
 
+    local btnHeight = opts.height or defaultHeight
+    local minTouchHeight = isCompact and 32 or 36
+
     return UI.Panel {
         id = opts.id,
-        height = opts.height or (isCompact and 30 or 34),
-        paddingHorizontal = opts.paddingHorizontal or (isCompact and 12 or 16),
+        height = btnHeight,
+        minHeight = opts.minHeight or minTouchHeight,
+        width = opts.width,
+        minWidth = opts.minWidth,
+        maxWidth = opts.maxWidth,
+        flex = opts.flex,
+        flexGrow = opts.flexGrow,
+        flexShrink = (opts.flexShrink ~= nil) and opts.flexShrink or 0,
+        paddingHorizontal = opts.paddingHorizontal or defaultPaddingH,
+        paddingVertical = opts.paddingVertical or 2,
         backgroundColor = bgColor,
-        borderRadius = isCompact and 7 or 9,
+        borderRadius = opts.borderRadius or (isCompact and 8 or 10),
         borderWidth = borderW,
         borderColor = borderColor,
         justifyContent = "center",
         alignItems = "center",
-        flexShrink = 1,
         onClick = opts.onClick,
         children = {
             UI.Label {
                 text = opts.text or "",
-                fontSize = opts.fontSize or (isCompact and 12 or 13),
-                flexShrink = 1,
+                fontSize = opts.fontSize or defaultFontSize,
+                fontWeight = opts.fontWeight or (variant == "primary" and "bold" or "normal"),
+                flexShrink = 0,
                 fontColor = textColor,
             }
         }

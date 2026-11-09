@@ -23,6 +23,7 @@ function Modals.buildRulesModal(context)
 
     local vp = GetViewportMetrics()
     local isCompact = vp.isCompact
+    local isShort = vp.isShort
 
     local rulesList = {
         "1. 【人数与发牌】支持 2~4 人同台竞技，一副牌 54 张；开局庄家发 6 张，闲家各发 5 张。",
@@ -45,6 +46,50 @@ function Modals.buildRulesModal(context)
         })
     end
 
+    local dialogCard = UI.Panel {
+        width = "92%",
+        maxWidth = 640,
+        maxHeight = isShort and "94%" or "90%",
+        padding = isCompact and 12 or 20,
+        gap = isCompact and 8 or 12,
+        backgroundColor = { 11, 24, 38, 252 },
+        borderRadius = 16,
+        borderWidth = 1.8,
+        borderColor = { 218, 165, 32, 225 },
+        alignItems = "center",
+        children = {
+            UI.Label {
+                text = "干瞪眼 (Stare-and-Wait Poker) 玩法规则",
+                fontSize = isCompact and 15 or 18,
+                flexShrink = 1,
+                fontColor = { 245, 208, 97, 255 },
+            },
+            UI.Panel {
+                width = "100%",
+                maxHeight = isShort and 180 or (isCompact and 240 or 320),
+                overflow = "scroll",
+                padding = isCompact and 8 or 12,
+                backgroundColor = { 17, 32, 48, 215 },
+                borderRadius = 10,
+                borderWidth = 1,
+                borderColor = { 71, 85, 105, 110 },
+                gap = isCompact and 4 or 7,
+                children = ruleLabels,
+            },
+            CreateCompactButton({
+                text = "我知道了",
+                variant = "primary",
+                isCompact = isCompact,
+                height = isCompact and 34 or 38,
+                paddingHorizontal = 28,
+                onClick = function()
+                    context.showRulesModal = false
+                    context.requestRebuild()
+                end,
+            }),
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -56,44 +101,16 @@ function Modals.buildRulesModal(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "90%",
-                maxWidth = 640,
-                padding = isCompact and 14 or 22,
-                gap = isCompact and 8 or 12,
-                backgroundColor = { 11, 24, 38, 252 },
-                borderRadius = 16,
-                borderWidth = 1.8,
-                borderColor = { 218, 165, 32, 225 },
+            UI.SafeAreaView {
+                width = "100%",
+                height = "100%",
+                edges = "all",
+                nativeMenuInset = true,
+                pointerEvents = "box-none",
+                justifyContent = "center",
                 alignItems = "center",
                 children = {
-                    UI.Label {
-                        text = "干瞪眼 (Stare-and-Wait Poker) 玩法规则",
-                        fontSize = isCompact and 15 or 18,
-                        flexShrink = 1,
-                        fontColor = { 245, 208, 97, 255 },
-                    },
-                    UI.Panel {
-                        width = "100%",
-                        padding = isCompact and 8 or 12,
-                        backgroundColor = { 17, 32, 48, 215 },
-                        borderRadius = 10,
-                        borderWidth = 1,
-                        borderColor = { 71, 85, 105, 110 },
-                        gap = isCompact and 4 or 7,
-                        children = ruleLabels,
-                    },
-                    CreateCompactButton({
-                        text = "我知道了",
-                        variant = "primary",
-                        isCompact = isCompact,
-                        height = isCompact and 30 or 36,
-                        paddingHorizontal = 24,
-                        onClick = function()
-                            context.showRulesModal = false
-                            context.requestRebuild()
-                        end,
-                    }),
+                    dialogCard,
                 }
             }
         }
@@ -112,6 +129,63 @@ function Modals.buildResetConfirmModal(context)
     local vp = GetViewportMetrics()
     local isCompact = vp.isCompact
 
+    local dialogCard = UI.Panel {
+        width = "88%",
+        maxWidth = 420,
+        padding = isCompact and 14 or 20,
+        gap = isCompact and 10 or 14,
+        backgroundColor = { 15, 23, 42, 252 },
+        borderRadius = 14,
+        borderWidth = 1.8,
+        borderColor = { 239, 68, 68, 220 },
+        alignItems = "center",
+        children = {
+            UI.Label {
+                text = "清空战绩与历史记录",
+                fontSize = isCompact and 15 or 17,
+                flexShrink = 1,
+                fontColor = { 248, 113, 113, 255 },
+            },
+            UI.Label {
+                text = "确定要清空全部战绩统计、胜率连胜数据与对局历史流水吗？清空后将恢复为初始状态，此操作无法撤销。",
+                fontSize = isCompact and 11 or 12,
+                flexShrink = 1,
+                fontColor = { 226, 232, 240, 240 },
+            },
+            UI.Panel {
+                flexDirection = "row",
+                gap = 12,
+                marginTop = 4,
+                children = {
+                    CreateCompactButton({
+                        text = "取消",
+                        variant = "secondary",
+                        isCompact = isCompact,
+                        height = isCompact and 34 or 36,
+                        paddingHorizontal = 20,
+                        onClick = function()
+                            context.showResetConfirmModal = false
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "确认清空",
+                        variant = "danger",
+                        isCompact = isCompact,
+                        height = isCompact and 34 or 36,
+                        paddingHorizontal = 20,
+                        onClick = function()
+                            SaveManager.clearSave(context.gameState)
+                            context.showResetConfirmModal = false
+                            context.showFeedback("战绩与历史记录已重置清空")
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            }
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -123,60 +197,16 @@ function Modals.buildResetConfirmModal(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "85%",
-                maxWidth = 420,
-                padding = isCompact and 14 or 20,
-                gap = isCompact and 10 or 14,
-                backgroundColor = { 15, 23, 42, 252 },
-                borderRadius = 14,
-                borderWidth = 1.8,
-                borderColor = { 239, 68, 68, 220 },
+            UI.SafeAreaView {
+                width = "100%",
+                height = "100%",
+                edges = "all",
+                nativeMenuInset = true,
+                pointerEvents = "box-none",
+                justifyContent = "center",
                 alignItems = "center",
                 children = {
-                    UI.Label {
-                        text = "清空战绩与历史记录",
-                        fontSize = isCompact and 15 or 17,
-                        flexShrink = 1,
-                        fontColor = { 248, 113, 113, 255 },
-                    },
-                    UI.Label {
-                        text = "确定要清空全部战绩统计、胜率连胜数据与对局历史流水吗？清空后将恢复为初始状态，此操作无法撤销。",
-                        fontSize = isCompact and 11 or 12,
-                        flexShrink = 1,
-                        fontColor = { 226, 232, 240, 240 },
-                    },
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = 12,
-                        marginTop = 4,
-                        children = {
-                            CreateCompactButton({
-                                text = "取消",
-                                variant = "secondary",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 34,
-                                paddingHorizontal = 18,
-                                onClick = function()
-                                    context.showResetConfirmModal = false
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "确认清空",
-                                variant = "danger",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 34,
-                                paddingHorizontal = 18,
-                                onClick = function()
-                                    SaveManager.clearSave(context.gameState)
-                                    context.showResetConfirmModal = false
-                                    context.showFeedback("战绩与历史记录已重置清空")
-                                    context.requestRebuild()
-                                end,
-                            }),
-                        }
-                    }
+                    dialogCard,
                 }
             }
         }
@@ -454,6 +484,65 @@ function Modals.buildStatsModal(context)
         end
     end
 
+    local dialogCard = UI.Panel {
+        width = "94%",
+        maxWidth = 660,
+        maxHeight = isShort and "94%" or "90%",
+        padding = isCompact and 10 or 18,
+        gap = isCompact and 6 or 10,
+        backgroundColor = { 10, 22, 36, 252 },
+        borderRadius = 16,
+        borderWidth = 1.8,
+        borderColor = { 218, 165, 32, 225 },
+        alignItems = "center",
+        children = {
+            UI.Label {
+                text = "干瞪眼战绩档案与技术统计",
+                fontSize = isCompact and 16 or 19,
+                flexShrink = 1,
+                fontColor = { 245, 208, 97, 255 },
+            },
+            tabHeader,
+            UI.Panel {
+                width = "100%",
+                maxHeight = isShort and 170 or (isCompact and 220 or 290),
+                overflow = "scroll",
+                children = { bodyContent },
+            },
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                justifyContent = "space-between",
+                alignItems = "center",
+                marginTop = 4,
+                children = {
+                    CreateCompactButton({
+                        text = "清空战绩",
+                        variant = "danger",
+                        isCompact = isCompact,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 16,
+                        onClick = function()
+                            context.showResetConfirmModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "关闭",
+                        variant = "primary",
+                        isCompact = isCompact,
+                        height = isCompact and 32 or 36,
+                        paddingHorizontal = 26,
+                        onClick = function()
+                            context.showStatsModal = false
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            }
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -465,56 +554,16 @@ function Modals.buildStatsModal(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "92%",
-                maxWidth = 660,
-                padding = isCompact and 12 or 18,
-                gap = isCompact and 8 or 12,
-                backgroundColor = { 10, 22, 36, 252 },
-                borderRadius = 16,
-                borderWidth = 1.8,
-                borderColor = { 218, 165, 32, 225 },
+            UI.SafeAreaView {
+                width = "100%",
+                height = "100%",
+                edges = "all",
+                nativeMenuInset = true,
+                pointerEvents = "box-none",
+                justifyContent = "center",
                 alignItems = "center",
                 children = {
-                    UI.Label {
-                        text = "干瞪眼战绩档案与技术统计",
-                        fontSize = isCompact and 16 or 19,
-                        flexShrink = 1,
-                        fontColor = { 245, 208, 97, 255 },
-                    },
-                    tabHeader,
-                    bodyContent,
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        justifyContent = "space-between",
-                        alignItems = "center",
-                        marginTop = 4,
-                        children = {
-                            CreateCompactButton({
-                                text = "清空战绩",
-                                variant = "danger",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 32,
-                                paddingHorizontal = 14,
-                                onClick = function()
-                                    context.showResetConfirmModal = true
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "关闭",
-                                variant = "primary",
-                                isCompact = isCompact,
-                                height = isCompact and 28 or 32,
-                                paddingHorizontal = 24,
-                                onClick = function()
-                                    context.showStatsModal = false
-                                    context.requestRebuild()
-                                end,
-                            }),
-                        }
-                    }
+                    dialogCard,
                 }
             }
         }
@@ -612,6 +661,141 @@ function Modals.buildRoundOverModal(context)
         end
     end
 
+    local dialogCard = UI.Panel {
+        width = "94%",
+        maxWidth = 600,
+        maxHeight = isShort and "94%" or "90%",
+        padding = isCompact and 10 or 18,
+        gap = isCompact and 6 or 10,
+        backgroundColor = { 10, 22, 36, 252 },
+        borderRadius = 18,
+        borderWidth = 2,
+        borderColor = isHumanWin and { 218, 165, 32, 245 } or { 100, 116, 139, 220 },
+        alignItems = "center",
+        children = {
+            UI.Label {
+                text = isHumanWin
+                    and string.format("第 %d 局  ·  恭喜获胜", gs.roundNumber)
+                    or string.format("第 %d 局结算  ·  %s 获胜", gs.roundNumber, winner.name),
+                fontSize = isCompact and 17 or 22,
+                flexShrink = 1,
+                fontColor = isHumanWin and { 245, 208, 97, 255 } or { 248, 250, 252, 255 },
+            },
+            UI.Panel {
+                paddingHorizontal = 14,
+                paddingVertical = 3,
+                backgroundColor = { 16, 48, 36, 215 },
+                borderRadius = 8,
+                borderWidth = 1,
+                borderColor = { 218, 165, 32, 140 },
+                children = {
+                    UI.Label {
+                        text = string.format("公共倍数: x%d   |   底分: %d分/张   |   战绩已自动存档",
+                            gs.multiplier, gs.baseScore),
+                        fontSize = isCompact and 11 or 12,
+                        flexShrink = 1,
+                        fontColor = { 234, 214, 152, 255 },
+                    },
+                }
+            },
+            UI.Panel {
+                width = "100%",
+                maxHeight = isShort and 160 or (isCompact and 220 or 280),
+                overflow = "scroll",
+                gap = 6,
+                children = {
+                    UI.Panel {
+                        width = "100%",
+                        padding = isCompact and 6 or 10,
+                        backgroundColor = { 18, 30, 46, 185 },
+                        borderRadius = 8,
+                        gap = 3,
+                        children = logItems,
+                    },
+                    UI.Panel {
+                        width = "100%",
+                        gap = isCompact and 4 or 6,
+                        children = scoreRows,
+                    },
+                }
+            },
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                flexWrap = "wrap",
+                gap = isCompact and 6 or 10,
+                marginTop = 4,
+                justifyContent = "center",
+                alignItems = "center",
+                children = {
+                    CreateCompactButton({
+                        text = "返回大厅",
+                        variant = "secondary",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 75 or nil,
+                        height = isCompact and 34 or 38,
+                        onClick = function()
+                            context.hideRoundOverModal = false
+                            gs.phase = GameState.Phase.MENU
+                            SaveManager.save(gs)
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "全服积分榜",
+                        variant = "warning",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 85 or nil,
+                        height = isCompact and 34 or 38,
+                        onClick = function()
+                            context.showLeaderboardModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "对局历史",
+                        variant = "secondary",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 75 or nil,
+                        height = isCompact and 34 or 38,
+                        onClick = function()
+                            context.showStatsModal = true
+                            context.statsModalTab = "history"
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "查看牌桌",
+                        variant = "info",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 75 or nil,
+                        height = isCompact and 34 or 38,
+                        onClick = function()
+                            context.hideRoundOverModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = string.format("继续下一局 (第%d局)", nextRoundNum),
+                        variant = "primary",
+                        isCompact = isCompact,
+                        flex = vp.isNarrow and 1 or nil,
+                        minWidth = vp.isNarrow and 120 or nil,
+                        height = isCompact and 34 or 38,
+                        fontWeight = "bold",
+                        onClick = function()
+                            context.startNextRound()
+                        end,
+                    }),
+                }
+            },
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -623,116 +807,16 @@ function Modals.buildRoundOverModal(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "92%",
-                maxWidth = 580,
-                padding = isCompact and 14 or 22,
-                gap = isCompact and 7 or 11,
-                backgroundColor = { 10, 22, 36, 252 },
-                borderRadius = 18,
-                borderWidth = 2,
-                borderColor = isHumanWin and { 218, 165, 32, 245 } or { 100, 116, 139, 220 },
+            UI.SafeAreaView {
+                width = "100%",
+                height = "100%",
+                edges = "all",
+                nativeMenuInset = true,
+                pointerEvents = "box-none",
+                justifyContent = "center",
                 alignItems = "center",
                 children = {
-                    UI.Label {
-                        text = isHumanWin
-                            and string.format("第 %d 局  ·  恭喜获胜", gs.roundNumber)
-                            or string.format("第 %d 局结算  ·  %s 获胜", gs.roundNumber, winner.name),
-                        fontSize = isCompact and 17 or 22,
-                        flexShrink = 1,
-                        fontColor = isHumanWin and { 245, 208, 97, 255 } or { 248, 250, 252, 255 },
-                    },
-                    UI.Panel {
-                        paddingHorizontal = 14,
-                        paddingVertical = 3,
-                        backgroundColor = { 16, 48, 36, 215 },
-                        borderRadius = 8,
-                        borderWidth = 1,
-                        borderColor = { 218, 165, 32, 140 },
-                        children = {
-                            UI.Label {
-                                text = string.format("公共倍数: x%d   |   底分: %d分/张   |   战绩已自动存档",
-                                    gs.multiplier, gs.baseScore),
-                                fontSize = isCompact and 11 or 12,
-                                flexShrink = 1,
-                                fontColor = { 234, 214, 152, 255 },
-                            },
-                        }
-                    },
-                    UI.Panel {
-                        width = "100%",
-                        padding = isCompact and 7 or 10,
-                        backgroundColor = { 18, 30, 46, 185 },
-                        borderRadius = 8,
-                        gap = 3,
-                        children = logItems,
-                    },
-                    UI.Panel {
-                        width = "100%",
-                        gap = isCompact and 4 or 6,
-                        children = scoreRows,
-                    },
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = isCompact and 8 or 12,
-                        marginTop = 4,
-                        justifyContent = "center",
-                        alignItems = "center",
-                        children = {
-                            CreateCompactButton({
-                                text = "返回大厅",
-                                variant = "secondary",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 36,
-                                onClick = function()
-                                    context.hideRoundOverModal = false
-                                    gs.phase = GameState.Phase.MENU
-                                    SaveManager.save(gs)
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "全服积分榜",
-                                variant = "warning",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 36,
-                                onClick = function()
-                                    context.showLeaderboardModal = true
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "对局历史",
-                                variant = "secondary",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 36,
-                                onClick = function()
-                                    context.showStatsModal = true
-                                    context.statsModalTab = "history"
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "查看牌桌",
-                                variant = "info",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 36,
-                                onClick = function()
-                                    context.hideRoundOverModal = true
-                                    context.requestRebuild()
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = string.format("继续下一局 (第%d局)", nextRoundNum),
-                                variant = "primary",
-                                isCompact = isCompact,
-                                height = isCompact and 30 or 36,
-                                onClick = function()
-                                    context.startNextRound()
-                                end,
-                            }),
-                        }
-                    },
+                    dialogCard,
                 }
             }
         }
@@ -779,6 +863,130 @@ function Modals.buildChangeNameModal(context)
         }))
     end
 
+    local dialogCard = UI.Panel {
+        width = "90%",
+        maxWidth = 460,
+        maxHeight = isShort and "94%" or "90%",
+        overflow = "scroll",
+        padding = isCompact and 12 or 20,
+        gap = isCompact and 8 or 14,
+        backgroundColor = { 12, 26, 42, 252 },
+        borderRadius = 16,
+        borderWidth = 1.8,
+        borderColor = { 218, 165, 32, 230 },
+        alignItems = "center",
+        children = {
+            UI.Panel {
+                alignItems = "center",
+                gap = 2,
+                children = {
+                    UI.Label {
+                        text = "自定义游戏名称",
+                        fontSize = isCompact and 16 or 18,
+                        fontColor = { 245, 208, 97, 255 },
+                    },
+                    UI.Label {
+                        text = "设置专属游戏昵称 · 全服积分排行榜与对局均将展示此昵称",
+                        fontSize = isCompact and 10 or 11,
+                        fontColor = { 148, 163, 184, 230 },
+                    },
+                }
+            },
+
+            -- 昵称输入框
+            UI.Panel {
+                width = "100%",
+                paddingHorizontal = 12,
+                paddingVertical = 8,
+                backgroundColor = { 18, 34, 54, 240 },
+                borderRadius = 8,
+                borderWidth = 1.2,
+                borderColor = { 56, 189, 248, 180 },
+                children = {
+                    UI.TextField {
+                        value = context.tempInputName or "",
+                        placeholder = "请输入2~8位游戏昵称",
+                        maxLength = 10,
+                        fontSize = isCompact and 13 or 14,
+                        onChange = function(self, val)
+                            context.tempInputName = val
+                        end,
+                        onSubmit = function(self, val)
+                            context.tempInputName = val
+                        end,
+                    }
+                }
+            },
+
+            -- 快捷推荐昵称候选
+            UI.Panel {
+                width = "100%",
+                gap = 4,
+                children = {
+                    UI.Label {
+                        text = "快速选择推荐昵称：",
+                        fontSize = isCompact and 10 or 11,
+                        fontColor = { 203, 213, 225, 220 },
+                    },
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        flexWrap = "wrap",
+                        gap = 6,
+                        children = quickChips,
+                    }
+                }
+            },
+
+            -- 操作按钮行
+            UI.Panel {
+                flexDirection = "row",
+                gap = 12,
+                marginTop = 6,
+                children = {
+                    CreateCompactButton({
+                        text = "确认修改",
+                        variant = "warning",
+                        isCompact = isCompact,
+                        height = isCompact and 34 or 38,
+                        paddingHorizontal = 22,
+                        onClick = function()
+                            local newName = context.tempInputName or ""
+                            local trimmed = newName:match("^%s*(.-)%s*$")
+                            if trimmed and trimmed ~= "" then
+                                if gs then
+                                    gs:setCustomPlayerName(trimmed)
+                                end
+                                context.showChangeNameModal = false
+                                context.tempInputName = nil
+                                if context.showFeedback then
+                                    context.showFeedback(string.format("昵称已成功修改为【%s】！", trimmed))
+                                end
+                                context.requestRebuild()
+                            else
+                                if context.showFeedback then
+                                    context.showFeedback("请输入有效的昵称！")
+                                end
+                            end
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "取消",
+                        variant = "secondary",
+                        isCompact = isCompact,
+                        height = isCompact and 34 or 38,
+                        paddingHorizontal = 20,
+                        onClick = function()
+                            context.showChangeNameModal = false
+                            context.tempInputName = nil
+                            context.requestRebuild()
+                        end,
+                    }),
+                }
+            }
+        }
+    }
+
     return UI.Panel {
         position = "absolute",
         top = 0,
@@ -790,125 +998,16 @@ function Modals.buildChangeNameModal(context)
         alignItems = "center",
         pointerEvents = "auto",
         children = {
-            UI.Panel {
-                width = "90%",
-                maxWidth = 460,
-                padding = isCompact and 14 or 20,
-                gap = isCompact and 10 or 14,
-                backgroundColor = { 12, 26, 42, 252 },
-                borderRadius = 16,
-                borderWidth = 1.8,
-                borderColor = { 218, 165, 32, 230 },
+            UI.SafeAreaView {
+                width = "100%",
+                height = "100%",
+                edges = "all",
+                nativeMenuInset = true,
+                pointerEvents = "box-none",
+                justifyContent = "center",
                 alignItems = "center",
                 children = {
-                    UI.Panel {
-                        alignItems = "center",
-                        gap = 2,
-                        children = {
-                            UI.Label {
-                                text = "自定义游戏名称",
-                                fontSize = isCompact and 16 or 18,
-                                fontColor = { 245, 208, 97, 255 },
-                            },
-                            UI.Label {
-                                text = "设置专属游戏昵称 · 全服积分排行榜与对局均将展示此昵称",
-                                fontSize = isCompact and 10 or 11,
-                                fontColor = { 148, 163, 184, 230 },
-                            },
-                        }
-                    },
-
-                    -- 昵称输入框
-                    UI.Panel {
-                        width = "100%",
-                        paddingHorizontal = 12,
-                        paddingVertical = 8,
-                        backgroundColor = { 18, 34, 54, 240 },
-                        borderRadius = 8,
-                        borderWidth = 1.2,
-                        borderColor = { 56, 189, 248, 180 },
-                        children = {
-                            UI.TextField {
-                                value = context.tempInputName or "",
-                                placeholder = "请输入2~8位游戏昵称",
-                                maxLength = 10,
-                                fontSize = isCompact and 13 or 14,
-                                onChange = function(self, val)
-                                    context.tempInputName = val
-                                end,
-                                onSubmit = function(self, val)
-                                    context.tempInputName = val
-                                end,
-                            }
-                        }
-                    },
-
-                    -- 快捷推荐昵称候选
-                    UI.Panel {
-                        width = "100%",
-                        gap = 4,
-                        children = {
-                            UI.Label {
-                                text = "快速选择推荐昵称：",
-                                fontSize = isCompact and 10 or 11,
-                                fontColor = { 203, 213, 225, 220 },
-                            },
-                            UI.Panel {
-                                width = "100%",
-                                flexDirection = "row",
-                                flexWrap = "wrap",
-                                gap = 6,
-                                children = quickChips,
-                            }
-                        }
-                    },
-
-                    -- 操作按钮行
-                    UI.Panel {
-                        flexDirection = "row",
-                        gap = 12,
-                        marginTop = 6,
-                        children = {
-                            CreateCompactButton({
-                                text = "确认修改",
-                                variant = "warning",
-                                isCompact = isCompact,
-                                height = isCompact and 32 or 36,
-                                paddingHorizontal = 20,
-                                onClick = function()
-                                    local newName = context.tempInputName or ""
-                                    local trimmed = newName:match("^%s*(.-)%s*$")
-                                    if trimmed and trimmed ~= "" then
-                                        if gs then
-                                            gs:setCustomPlayerName(trimmed)
-                                        end
-                                        context.showChangeNameModal = false
-                                        context.tempInputName = nil
-                                        if context.showFeedback then
-                                            context.showFeedback(string.format("昵称已成功修改为【%s】！", trimmed))
-                                        end
-                                        context.requestRebuild()
-                                    else
-                                        if context.showFeedback then
-                                            context.showFeedback("请输入有效的昵称！")
-                                        end
-                                    end
-                                end,
-                            }),
-                            CreateCompactButton({
-                                text = "取消",
-                                variant = "secondary",
-                                isCompact = isCompact,
-                                height = isCompact and 32 or 36,
-                                paddingHorizontal = 18,
-                                onClick = function()
-                                    context.showChangeNameModal = false
-                                    context.tempInputName = nil
-                                    context.requestRebuild()
-                                end,
-                            }),
-                        }
-                    }
+                    dialogCard,
                 }
             }
         }
