@@ -740,6 +740,7 @@ function GameState:settleRound(winnerIdx)
         multiplier = self.multiplier,
         maxRoundMultiplier = maxRoundMultiplier,
         isSeriesCompleted = (self.phase == GameState.Phase.SERIES_OVER),
+        players = self.players,
     })
 end
 

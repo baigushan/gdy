@@ -1039,7 +1039,7 @@ function TableView.build(context)
         table.insert(rootChildren, resetConfirmModal)
     end
 
-    local vfxOverlay = VfxManager.buildOverlayWidget(vp)
+    local vfxOverlay = VfxManager.buildOverlayWidget(vp, context)
     if vfxOverlay then
         table.insert(rootChildren, vfxOverlay)
     end
@@ -1049,6 +1049,8 @@ function TableView.build(context)
         table.insert(rootChildren, rulesModal)
     end
 
+    local shakeX, shakeY = VfxManager.getScreenOffset()
+
     return UI.Panel {
         id = "table_root",
         width = "100%",
@@ -1057,6 +1059,8 @@ function TableView.build(context)
         backgroundColor = { 12, 48, 36, 255 }, -- 深翡翠丝绒牌桌色
         justifyContent = "space-between",
         alignItems = "center",
+        marginLeft = shakeX,
+        marginTop = shakeY,
         children = rootChildren,
     }
 end

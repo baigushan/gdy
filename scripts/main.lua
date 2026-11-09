@@ -106,7 +106,8 @@ local function HandleGameEvent(eventType, payload)
         uiDirty_ = true
     elseif eventType == "ROUND_OVER" and payload then
         SoundManager.playForRoundOver(payload)
-        VfxManager.onRoundOver(payload)
+        local vp = UICommon.getViewportMetrics()
+        VfxManager.onRoundOver(payload, vp)
         uiDirty_ = true
     elseif eventType == "TIMEOUT_ACTION" and payload then
         ShowFeedback(appState_.gameState.statusMessage)

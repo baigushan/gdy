@@ -6,6 +6,7 @@ local GameState = require("core/GameState")
 local SaveManager = require("core/SaveManager")
 local UICommon = require("ui/UICommon")
 local LeaderboardModal = require("ui/LeaderboardModal")
+local VfxManager = require("ui/VfxManager")
 
 local CreateCompactButton = UICommon.createCompactButton
 local GetViewportMetrics = UICommon.getViewportMetrics
@@ -576,7 +577,7 @@ end
 
 function Modals.buildRoundOverModal(context)
     local gs = context.gameState
-    if gs.phase ~= GameState.Phase.ROUND_OVER or context.hideRoundOverModal then
+    if gs.phase ~= GameState.Phase.ROUND_OVER or context.hideRoundOverModal or VfxManager.isSettlementShowActive() then
         return nil
     end
 
@@ -674,9 +675,9 @@ function Modals.buildRoundOverModal(context)
         alignItems = "center",
         children = {
             UI.Label {
-                text = isHumanWin
-                    and string.format("第 %d 局  ·  恭喜获胜", gs.roundNumber)
-                    or string.format("第 %d 局结算  ·  %s 获胜", gs.roundNumber, winner.name),
+                text = (isHumanWin
+                    and string.format("第 %d 局  ·  恭喜获胜%s", gs.roundNumber, (gs.isSpring and " 【春天四倍】" or (gs.hasClosed and " 【全关翻倍】" or "")))
+                    or string.format("第 %d 局结算  ·  %s 获胜%s", gs.roundNumber, winner.name, (gs.isSpring and " 【春天】" or (gs.hasClosed and " 【全关】" or "")))),
                 fontSize = isCompact and 17 or 22,
                 flexShrink = 1,
                 fontColor = isHumanWin and { 245, 208, 97, 255 } or { 248, 250, 252, 255 },

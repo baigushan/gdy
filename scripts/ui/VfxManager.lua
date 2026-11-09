@@ -1,6 +1,6 @@
 -- scripts/ui/VfxManager.lua
--- 干瞪眼纯文字流光视觉动效管理器（王炸、四炸、三炸、春天、全关、留王、王牌2通压、顺子连对、自动摸牌特效）
--- 严格遵循无矢量图标/无Emoji规范，全部采用绝对定位悬浮层 (pointerEvents = "none")，绝不改变底部手牌区固定布局
+-- 干瞪眼纯文字流光视觉动效管理器（王炸、四炸、三炸、春天、全关重锁、留王、王牌2通压、顺子连对、自动摸牌、全屏庆贺、金币结算动效）
+-- 严格遵循无矢量图标/无Emoji规范，全部采用绝对定位悬浮层 (pointerEvents = "none" / "box-none")，绝不挤压手牌布局
 
 local UI = require("urhox-libs/UI")
 local CardPattern = require("core/CardPattern")
@@ -18,6 +18,24 @@ local stagePulseDuration_ = 0
 local stagePulseTheme_ = "normal"
 -- 历史触发记录（便于自动化测试校验）
 local vfxHistory_ = {}
+
+-- 屏幕物理震颤状态
+local shakeTimer_ = 0
+local shakeDuration_ = 0
+local shakeIntensity_ = 0
+
+-- 春天彩屑粒子池
+local confettiParticles_ = {}
+
+-- 全关重锁砸落动效状态
+local lockSlam_ = nil
+
+-- 金币结算飞行动画列表
+local coinFlights_ = {}
+
+-- 局终高光结算秀倒计时（> 0 时表示处于前置视效秀状态）
+local settlementShowTimer_ = 0
+local settlementShowDuration_ = 0
 
 -- 预设视觉主题配色（纯色值与多层边框，无任何特殊符号）
 local THEMES = {
@@ -147,6 +165,163 @@ local function scaleAlpha(color, factor)
     return { color[1], color[2], color[3], a }
 end
 
+-- ============================================================================
+-- 1. 屏幕震颤物理模拟算法
+-- ============================================================================
+
+function VfxManager.triggerScreenShake(intensity, duration)
+    shakeIntensity_ = intensity or 6.0
+    shakeDuration_ = duration or 0.35
+    shakeTimer_ = shakeDuration_
+end
+
+function VfxManager.getScreenOffset()
+    if shakeTimer_ <= 0 or shakeDuration_ <= 0 then
+        return 0, 0
+    end
+    local ratio = math.max(0, math.min(1, shakeTimer_ / shakeDuration_))
+    local decay = ratio * ratio -- 阻尼平方衰减，避免机械感
+    local curAmp = shakeIntensity_ * decay
+    local freq = 28
+    local angle = (shakeDuration_ - shakeTimer_) * freq * math.pi * 2
+    local ox = math.floor(math.sin(angle) * curAmp + 0.5)
+    local oy = math.floor(math.cos(angle * 1.35) * (curAmp * 0.72) + 0.5)
+    return ox, oy
+end
+
+-- ============================================================================
+-- 2. 春天满屏庆贺彩屑粒子
+-- ============================================================================
+
+local CONFETTI_COLORS = {
+    { 250, 204, 21, 240 },  -- 璀璨金黄
+    { 251, 191, 36, 235 },  -- 琥珀金
+    { 52, 211, 153, 240 },  -- 翡翠碧绿
+    { 244, 63, 94, 240 },   -- 庆典玫红
+    { 56, 189, 248, 235 },  -- 晴空亮蓝
+    { 192, 132, 252, 235 }, -- 幻彩紫
+}
+
+function VfxManager.triggerConfetti(vp, count)
+    confettiParticles_ = {}
+    local w = vp and vp.width or 400
+    local h = vp.height or 600
+    local num = count or 36
+
+    for i = 1, num do
+        local color = CONFETTI_COLORS[((i - 1) % #CONFETTI_COLORS) + 1]
+        local life = 1.9 + (math.random() * 0.7)
+        table.insert(confettiParticles_, {
+            x = math.random(8, math.max(16, w - 8)),
+            y = -math.random(15, 90),
+            vx = (math.random() - 0.5) * 60,
+            vy = 105 + math.random(0, 140),
+            w = math.random(7, 13),
+            h = math.random(6, 12),
+            swayFreq = 3.2 + math.random() * 3.5,
+            swayAmp = 18 + math.random() * 22,
+            color = color,
+            life = life,
+            maxLife = life,
+        })
+    end
+end
+
+-- ============================================================================
+-- 3. 全关重锁砸落动效
+-- ============================================================================
+
+function VfxManager.triggerLockSlam(info, vp)
+    lockSlam_ = {
+        elapsed = 0,
+        duration = 1.85,
+        slammed = false,
+        closedNamesText = (info and info.closedNamesText and info.closedNamesText ~= "") and info.closedNamesText or "对手",
+    }
+end
+
+-- ============================================================================
+-- 4. 金币喷射与席位吸收飞行动画
+-- ============================================================================
+
+local function getSeatPos(playerIdx, totalPlayers, vp)
+    local w = vp and vp.width or 400
+    local h = vp.height or 600
+    local isCompact = vp and vp.isCompact or false
+
+    if playerIdx == 1 then
+        -- 南席 (真人)
+        return { x = math.floor(w * 0.5), y = math.floor(h - (isCompact and 72 or 88)) }
+    end
+
+    local oppCount = (totalPlayers or 4) - 1
+    local oppIndex = playerIdx - 1
+    local yPos = isCompact and 80 or 98
+
+    if oppCount == 3 then
+        if oppIndex == 1 then
+            return { x = math.floor(w * 0.20), y = yPos }
+        elseif oppIndex == 2 then
+            return { x = math.floor(w * 0.50), y = yPos }
+        else
+            return { x = math.floor(w * 0.80), y = yPos }
+        end
+    elseif oppCount == 2 then
+        if oppIndex == 1 then
+            return { x = math.floor(w * 0.32), y = yPos }
+        else
+            return { x = math.floor(w * 0.68), y = yPos }
+        end
+    else
+        return { x = math.floor(w * 0.50), y = yPos }
+    end
+end
+
+function VfxManager.triggerCoinFlow(winnerIdx, players, vp)
+    coinFlights_ = {}
+    if not winnerIdx or not players or #players <= 1 then
+        return
+    end
+
+    local totalPlayers = #players
+    local targetPos = getSeatPos(winnerIdx, totalPlayers, vp)
+
+    for pIdx, p in ipairs(players) do
+        if pIdx ~= winnerIdx then
+            local startPos = getSeatPos(pIdx, totalPlayers, vp)
+            local coinCount = 5
+            for c = 1, coinCount do
+                local delay = ((pIdx - 1) * 0.10) + ((c - 1) * 0.055)
+                table.insert(coinFlights_, {
+                    startPos = startPos,
+                    targetPos = targetPos,
+                    delay = delay,
+                    duration = 0.50,
+                    elapsed = 0,
+                    arcHeight = 32 + ((c % 3) * 10),
+                    driftX = ((c - 3) * 5),
+                    completed = false,
+                })
+            end
+        end
+    end
+end
+
+-- ============================================================================
+-- 5. 局终结算高光秀与即时跳过控制
+-- ============================================================================
+
+function VfxManager.isSettlementShowActive()
+    return settlementShowTimer_ > 0
+end
+
+function VfxManager.skipSettlementShow()
+    settlementShowTimer_ = 0
+    lockSlam_ = nil
+    coinFlights_ = {}
+    confettiParticles_ = {}
+end
+
 -- 触发指定动效横幅
 function VfxManager.triggerBanner(themeKey, badgeLabel, titleText, subtitleText, customDuration)
     local theme = THEMES[themeKey] or THEMES.COMBO
@@ -211,17 +386,14 @@ function VfxManager.onCardPlayed(playerName, pattern, cards, playerIdx, vp)
         local startY = h - 72
 
         if playerIdx == 2 then
-            -- 西席 (左侧)
-            startX = math.max(30, w * 0.13)
-            startY = h * 0.38
+            startX = math.max(30, w * 0.20)
+            startY = vp.isCompact and 90 or 110
         elseif playerIdx == 3 then
-            -- 北席 (上方)
             startX = w * 0.50
-            startY = math.max(40, h * 0.14)
+            startY = vp.isCompact and 90 or 110
         elseif playerIdx == 4 then
-            -- 东席 (右侧)
-            startX = math.min(w - 30, w * 0.87)
-            startY = h * 0.38
+            startX = math.min(w - 30, w * 0.80)
+            startY = vp.isCompact and 90 or 110
         end
 
         local targetX = w * 0.5
@@ -231,6 +403,7 @@ function VfxManager.onCardPlayed(playerName, pattern, cards, playerIdx, vp)
     end
 
     if pattern.type == CardPattern.Type.ROCKET or pattern.type == "ROCKET" then
+        VfxManager.triggerScreenShake(7.0, 0.40)
         VfxManager.triggerStagePulse("ROCKET", 1.8)
         VfxManager.triggerBanner(
             "ROCKET",
@@ -239,6 +412,7 @@ function VfxManager.onCardPlayed(playerName, pattern, cards, playerIdx, vp)
             string.format("%s 打出双王  |  公共倍数翻 4 倍", pName)
         )
     elseif pattern.type == CardPattern.Type.BOMB_4 or pattern.type == "BOMB_4" then
+        VfxManager.triggerScreenShake(5.0, 0.32)
         VfxManager.triggerStagePulse("BOMB_4", 1.5)
         VfxManager.triggerBanner(
             "BOMB_4",
@@ -247,6 +421,7 @@ function VfxManager.onCardPlayed(playerName, pattern, cards, playerIdx, vp)
             string.format("%s 强势压制  |  公共倍数翻 4 倍", pName)
         )
     elseif pattern.type == CardPattern.Type.BOMB_3 or pattern.type == "BOMB_3" then
+        VfxManager.triggerScreenShake(3.0, 0.22)
         VfxManager.triggerStagePulse("BOMB_3", 1.3)
         VfxManager.triggerBanner(
             "BOMB_3",
@@ -299,41 +474,51 @@ function VfxManager.onAutoDraw(ev)
     end
 end
 
--- 单局结算特效（春天 x4 / 全关个人 x2 / 留王个人翻倍）
-function VfxManager.onRoundOver(info)
+-- 单局结算特效（春天满屏彩屑庆贺 / 全关重锁砸落 / 留王 / 金币飞行动效）
+function VfxManager.onRoundOver(info, vp)
     if not info then return end
+
+    local dur = info.isSpring and 2.2 or 1.8
+    settlementShowDuration_ = dur
+    settlementShowTimer_ = dur
+
     if info.isSpring then
+        VfxManager.triggerScreenShake(7.5, 0.45)
         VfxManager.triggerStagePulse("SPRING", 2.0)
+        VfxManager.triggerConfetti(vp, 40)
         VfxManager.triggerBanner(
             "SPRING",
-            "春 天 四 倍",
-            "春 天 降 临 · 全 员 四 倍",
-            string.format("%s 一气呵成获胜，其余家均未出牌（公共倍数 x4）", info.winnerName or "赢家")
-        )
-    elseif info.hasClosed and info.hasJokerPenalty then
-        VfxManager.triggerStagePulse("SHUTOUT", 1.9)
-        VfxManager.triggerBanner(
-            "SHUTOUT",
-            "全 关 叠 加 留 王",
-            "全 关 封 锁 · 手 留 王 牌",
-            "触发者个人倍数独立翻倍叠加（不影响其他玩家）"
+            "春 天 降 临 · 四 倍 狂 欢",
+            "春 天 完 封 · 至 尊 四 倍",
+            string.format("%s 一气呵成，其余三家一张未出（公共倍数 x4）", info.winnerName or "赢家"),
+            2.2
         )
     elseif info.hasClosed then
         VfxManager.triggerStagePulse("SHUTOUT", 1.8)
-        VfxManager.triggerBanner(
-            "SHUTOUT",
-            "个 人 全 关",
-            "全 关 封 锁 · 个 人 翻 倍",
-            string.format("%s 一张牌未出，仅该玩家个人结算翻 2 倍", info.closedNamesText or "对手")
-        )
+        VfxManager.triggerLockSlam(info, vp)
     elseif info.hasJokerPenalty then
+        VfxManager.triggerScreenShake(4.5, 0.28)
         VfxManager.triggerStagePulse("JOKER_PENALTY", 1.8)
         VfxManager.triggerBanner(
             "JOKER_PENALTY",
             "留 王 翻 倍",
             "手 留 王 牌 · 个 人 翻 倍",
-            string.format("%s 局终手留大小王，仅该玩家个人结算翻倍", info.jokerNamesText or "对手")
+            string.format("%s 局终手留大小王，个人结算翻倍惩罚", info.jokerNamesText or "对手"),
+            1.85
         )
+    else
+        VfxManager.triggerStagePulse("normal", 0.6)
+        VfxManager.triggerBanner(
+            "COMBO",
+            "牌 局 胜 利",
+            string.format("%s 率先出完手牌", info.winnerName or "赢家"),
+            "金币划转结算中，胜负已定",
+            1.6
+        )
+    end
+
+    if info.winnerIdx and info.players then
+        VfxManager.triggerCoinFlow(info.winnerIdx, info.players, vp)
     end
 end
 
@@ -341,6 +526,77 @@ end
 function VfxManager.update(dt)
     local needRedraw = false
 
+    -- 屏幕震颤更新
+    if shakeTimer_ > 0 then
+        shakeTimer_ = shakeTimer_ - dt
+        if shakeTimer_ <= 0 then
+            shakeTimer_ = 0
+        end
+        needRedraw = true
+    end
+
+    -- 结算秀倒计时更新
+    if settlementShowTimer_ > 0 then
+        settlementShowTimer_ = settlementShowTimer_ - dt
+        if settlementShowTimer_ <= 0 then
+            settlementShowTimer_ = 0
+        end
+        needRedraw = true
+    end
+
+    -- 全关重锁砸落更新
+    if lockSlam_ then
+        lockSlam_.elapsed = lockSlam_.elapsed + dt
+        if not lockSlam_.slammed and lockSlam_.elapsed >= 0.28 then
+            lockSlam_.slammed = true
+            VfxManager.triggerScreenShake(8.5, 0.36)
+        end
+        if lockSlam_.elapsed >= lockSlam_.duration then
+            lockSlam_ = nil
+        end
+        needRedraw = true
+    end
+
+    -- 春天彩屑粒子更新
+    if #confettiParticles_ > 0 then
+        local aliveCount = 0
+        for _, cp in ipairs(confettiParticles_) do
+            if cp.life > 0 then
+                cp.life = cp.life - dt
+                cp.y = cp.y + cp.vy * dt
+                local sway = math.sin((cp.maxLife - cp.life) * cp.swayFreq) * (cp.swayAmp * dt)
+                cp.x = cp.x + cp.vx * dt + sway
+                aliveCount = aliveCount + 1
+            end
+        end
+        if aliveCount > 0 then
+            needRedraw = true
+        else
+            confettiParticles_ = {}
+        end
+    end
+
+    -- 金币飞行动画更新
+    if #coinFlights_ > 0 then
+        local anyAlive = false
+        for _, coin in ipairs(coinFlights_) do
+            if not coin.completed then
+                coin.elapsed = coin.elapsed + dt
+                if coin.elapsed >= (coin.delay + coin.duration) then
+                    coin.completed = true
+                else
+                    anyAlive = true
+                end
+            end
+        end
+        if anyAlive then
+            needRedraw = true
+        else
+            coinFlights_ = {}
+        end
+    end
+
+    -- 卡牌飞行更新
     if activeFlight_ then
         activeFlight_.elapsed = activeFlight_.elapsed + dt
         if activeFlight_.elapsed >= activeFlight_.duration then
@@ -353,6 +609,7 @@ function VfxManager.update(dt)
         needRedraw = true
     end
 
+    -- 中央舞台脉冲更新
     if stagePulseTimer_ > 0 then
         stagePulseTimer_ = stagePulseTimer_ - dt
         if stagePulseTimer_ <= 0 then
@@ -361,6 +618,7 @@ function VfxManager.update(dt)
         needRedraw = true
     end
 
+    -- 大横幅计时更新
     if activeBanner_ then
         activeBanner_.elapsed = activeBanner_.elapsed + dt
         if activeBanner_.elapsed >= activeBanner_.duration then
@@ -400,9 +658,13 @@ function VfxManager.getStageStyle(isBombPlay)
     end
 end
 
--- 构建悬浮动效层（position = "absolute", pointerEvents = "none"，绝不阻挡点击、绝不挤压手牌布局）
-function VfxManager.buildOverlayWidget(vp)
-    if not activeBanner_ and not activeFlight_ then
+-- 构建悬浮动效层（position = "absolute", pointerEvents = "box-none"）
+function VfxManager.buildOverlayWidget(vp, context)
+    local hasAnyVfx = activeBanner_ or activeFlight_ or lockSlam_
+        or (#confettiParticles_ > 0) or (#coinFlights_ > 0)
+        or (settlementShowTimer_ > 0)
+
+    if not hasAnyVfx then
         return nil
     end
 
@@ -414,7 +676,7 @@ function VfxManager.buildOverlayWidget(vp)
     if activeFlight_ then
         local f = activeFlight_
         local p = math.max(0, math.min(1.0, f.elapsed / math.max(0.01, f.duration)))
-        local ease = 1.0 - (1.0 - p) * (1.0 - p) -- ease-out quad
+        local ease = 1.0 - (1.0 - p) * (1.0 - p)
         local curX = f.startPos.x + (f.targetPos.x - f.startPos.x) * ease
         local curY = f.startPos.y + (f.targetPos.y - f.startPos.y) * ease
         local arc = math.sin(p * math.pi) * 36
@@ -448,14 +710,155 @@ function VfxManager.buildOverlayWidget(vp)
         })
     end
 
-    -- 2. 牌型 / 翻倍大横幅特效渲染
+    -- 2. 春天彩屑粒子渲染
+    if #confettiParticles_ > 0 then
+        for _, cp in ipairs(confettiParticles_) do
+            if cp.life > 0 then
+                local lifeRatio = cp.life / cp.maxLife
+                local alpha = math.floor(255 * math.min(1.0, lifeRatio * 1.4))
+                local colorWithAlpha = { cp.color[1], cp.color[2], cp.color[3], alpha }
+                table.insert(overlayChildren, UI.Panel {
+                    pointerEvents = "none",
+                    position = "absolute",
+                    left = math.floor(cp.x),
+                    top = math.floor(cp.y),
+                    width = cp.w,
+                    height = cp.h,
+                    backgroundColor = colorWithAlpha,
+                    borderRadius = 2,
+                })
+            end
+        end
+    end
+
+    -- 3. 金币结算飞行动画渲染（从输家席位弧线抛向赢家席位）
+    if #coinFlights_ > 0 then
+        for _, coin in ipairs(coinFlights_) do
+            if coin.elapsed >= coin.delay and not coin.completed then
+                local flightTime = coin.elapsed - coin.delay
+                local p = math.max(0, math.min(1.0, flightTime / coin.duration))
+                local ease = 1.0 - (1.0 - p) * (1.0 - p)
+                local curX = coin.startPos.x + (coin.targetPos.x - coin.startPos.x) * ease + (coin.driftX or 0)
+                local curY = coin.startPos.y + (coin.targetPos.y - coin.startPos.y) * ease
+                local arc = math.sin(p * math.pi) * coin.arcHeight
+                curY = curY - arc
+
+                table.insert(overlayChildren, UI.Panel {
+                    pointerEvents = "none",
+                    position = "absolute",
+                    left = math.floor(curX - 16),
+                    top = math.floor(curY - 10),
+                    paddingHorizontal = 5,
+                    paddingVertical = 1,
+                    backgroundColor = { 245, 158, 11, 245 },
+                    borderRadius = 8,
+                    borderWidth = 1,
+                    borderColor = { 253, 224, 71, 255 },
+                    children = {
+                        UI.Label {
+                            text = "金币",
+                            fontSize = 9,
+                            fontColor = { 15, 23, 42, 255 },
+                        }
+                    }
+                })
+            end
+        end
+    end
+
+    -- 4. 全关重锁砸落动效渲染（重度下砸与回弹）
+    if lockSlam_ then
+        local ls = lockSlam_
+        local dropT = math.min(1.0, ls.elapsed / 0.28)
+        local targetY = isCompact and 36 or 52
+        local startY = -120
+        local curY = targetY
+
+        if dropT < 0.70 then
+            local t = dropT / 0.70
+            curY = startY + (targetY - startY) * (t * t)
+        elseif dropT < 0.88 then
+            local t = (dropT - 0.70) / 0.18
+            curY = targetY - math.sin(t * math.pi) * 14
+        else
+            local t = (dropT - 0.88) / 0.12
+            curY = targetY - math.sin(t * math.pi) * 4
+        end
+
+        local alphaFactor = 1.0
+        if ls.elapsed > (ls.duration - 0.25) then
+            alphaFactor = math.max(0.05, (ls.duration - ls.elapsed) / 0.25)
+        end
+
+        local lockSlamWidget = UI.Panel {
+            id = "vfx_lock_slam_banner",
+            pointerEvents = "none",
+            position = "absolute",
+            top = math.floor(curY),
+            padding = 4,
+            backgroundColor = scaleAlpha({ 36, 10, 18, 250 }, alphaFactor),
+            borderRadius = isCompact and 14 or 18,
+            borderWidth = 2,
+            borderColor = scaleAlpha({ 251, 191, 36, 255 }, alphaFactor),
+            alignItems = "center",
+            children = {
+                UI.Panel {
+                    pointerEvents = "none",
+                    paddingHorizontal = isCompact and 18 or 30,
+                    paddingVertical = isCompact and 8 or 12,
+                    backgroundColor = scaleAlpha({ 64, 14, 28, 252 }, alphaFactor),
+                    borderRadius = isCompact and 10 or 14,
+                    borderWidth = 1,
+                    borderColor = scaleAlpha({ 244, 63, 94, 230 }, alphaFactor),
+                    alignItems = "center",
+                    gap = isCompact and 2 or 4,
+                    children = {
+                        UI.Panel {
+                            pointerEvents = "none",
+                            paddingHorizontal = 10,
+                            paddingVertical = 2,
+                            backgroundColor = scaleAlpha({ 220, 38, 38, 255 }, alphaFactor),
+                            borderRadius = 6,
+                            children = {
+                                UI.Label {
+                                    text = "【 铁 锁 封 关 · 零 牌 完 封 】",
+                                    fontSize = isCompact and 10 or 12,
+                                    fontColor = scaleAlpha({ 254, 240, 138, 255 }, alphaFactor),
+                                }
+                            }
+                        },
+                        UI.Label {
+                            text = "重 锁 镇 压 · 严 惩 翻 倍",
+                            fontSize = isCompact and 17 or 23,
+                            fontColor = scaleAlpha({ 254, 240, 138, 255 }, alphaFactor),
+                        },
+                        UI.Label {
+                            text = string.format("%s 一张未出，个人结算翻 2 倍（严惩封关）", ls.closedNamesText),
+                            fontSize = isCompact and 11 or 13,
+                            fontColor = scaleAlpha({ 254, 202, 202, 255 }, alphaFactor),
+                        },
+                        UI.Panel {
+                            pointerEvents = "none",
+                            width = "88%",
+                            height = 2,
+                            marginTop = 3,
+                            backgroundColor = scaleAlpha({ 245, 158, 11, 255 }, alphaFactor),
+                            borderRadius = 1,
+                        }
+                    }
+                }
+            }
+        }
+        table.insert(overlayChildren, lockSlamWidget)
+    end
+
+    -- 5. 牌型 / 翻倍大横幅特效渲染（若当前处于锁砸落状态则不重复显示次级横幅）
     local screenFlashColor = { 0, 0, 0, 0 }
-    if activeBanner_ then
+    if activeBanner_ and not lockSlam_ then
         local b = activeBanner_
         local theme = b.theme
         local p = math.max(0, math.min(1, b.elapsed / math.max(0.01, b.duration)))
 
-        -- 入场与退场透明度包络
         local alphaFactor = 1.0
         if p < 0.12 then
             alphaFactor = p / 0.12
@@ -464,10 +867,8 @@ function VfxManager.buildOverlayWidget(vp)
         end
         alphaFactor = math.max(0.08, math.min(1.0, alphaFactor))
 
-        -- 呼吸高光条宽度百分比
         local barPercent = math.max(15, math.min(100, math.floor((1.0 - p * 0.75) * 100)))
 
-        -- 背景全屏瞬间闪光（仅在特效前 45% 时间内柔和显现并衰减）
         if theme.flashColor and p < 0.45 then
             local flashFactor = (1.0 - (p / 0.45)) ^ 1.8
             screenFlashColor = scaleAlpha(theme.flashColor, flashFactor)
@@ -483,7 +884,6 @@ function VfxManager.buildOverlayWidget(vp)
             borderColor = scaleAlpha(theme.outerBorder, alphaFactor),
             alignItems = "center",
             children = {
-                -- 内层高对比度铭牌
                 UI.Panel {
                     pointerEvents = "none",
                     paddingHorizontal = isCompact and 18 or 30,
@@ -495,7 +895,6 @@ function VfxManager.buildOverlayWidget(vp)
                     alignItems = "center",
                     gap = isCompact and 2 or 4,
                     children = {
-                        -- 顶部胶囊标签
                         UI.Panel {
                             pointerEvents = "none",
                             paddingHorizontal = isCompact and 8 or 12,
@@ -510,19 +909,16 @@ function VfxManager.buildOverlayWidget(vp)
                                 }
                             }
                         },
-                        -- 主标题大字
                         UI.Label {
                             text = b.titleText,
                             fontSize = isCompact and 16 or 22,
                             fontColor = scaleAlpha(theme.titleColor, alphaFactor),
                         },
-                        -- 副标题描述
                         UI.Label {
                             text = b.subtitleText,
                             fontSize = isCompact and 11 or 13,
                             fontColor = scaleAlpha(theme.subColor, alphaFactor),
                         },
-                        -- 底部流光能量条
                         UI.Panel {
                             pointerEvents = "none",
                             width = tostring(barPercent) .. "%",
@@ -538,6 +934,36 @@ function VfxManager.buildOverlayWidget(vp)
         table.insert(overlayChildren, bannerWidget)
     end
 
+    -- 6. 局终动效播放期间的“跳过特效”快捷操作按钮
+    if settlementShowTimer_ > 0 then
+        table.insert(overlayChildren, UI.Panel {
+            id = "btn_skip_settlement_vfx",
+            position = "absolute",
+            top = isCompact and 10 or 16,
+            right = 12,
+            paddingHorizontal = 10,
+            paddingVertical = 4,
+            backgroundColor = { 15, 23, 42, 225 },
+            borderRadius = 12,
+            borderWidth = 1,
+            borderColor = { 218, 165, 32, 190 },
+            pointerEvents = "all",
+            onClick = function()
+                VfxManager.skipSettlementShow()
+                if context and context.requestRebuild then
+                    context.requestRebuild()
+                end
+            end,
+            children = {
+                UI.Label {
+                    text = "跳过特效 [查看战绩]",
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 254, 240, 138, 255 },
+                }
+            }
+        })
+    end
+
     return UI.Panel {
         id = "vfx_overlay_root",
         position = "absolute",
@@ -545,7 +971,7 @@ function VfxManager.buildOverlayWidget(vp)
         left = 0,
         right = 0,
         bottom = 0,
-        pointerEvents = "none",
+        pointerEvents = "box-none",
         backgroundColor = screenFlashColor,
         justifyContent = "flex-start",
         alignItems = "center",
@@ -566,6 +992,11 @@ function VfxManager.clear()
     activeBanner_ = nil
     activeFlight_ = nil
     stagePulseTimer_ = 0
+    shakeTimer_ = 0
+    confettiParticles_ = {}
+    lockSlam_ = nil
+    coinFlights_ = {}
+    settlementShowTimer_ = 0
     vfxHistory_ = {}
 end
 
