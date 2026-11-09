@@ -87,199 +87,151 @@ function MenuView.build(context)
     local streak = stats and stats.career.currentStreak or 0
     local customName = gs and gs.customPlayerName or "牌圣玩家"
 
-    -- 存档战绩档案栏（移动端窄屏自适应双行）
-    local saveStatsBar
-    if vp.isNarrow then
-        saveStatsBar = UI.Panel {
-            width = "100%",
-            paddingHorizontal = 10,
-            paddingVertical = 7,
-            backgroundColor = { 10, 46, 33, 225 },
-            borderRadius = 10,
-            borderWidth = 1,
-            borderColor = { 218, 165, 32, 135 },
-            flexDirection = "column",
-            gap = 6,
-            children = {
-                UI.Panel {
-                    width = "100%",
-                    flexDirection = "row",
-                    justifyContent = "space-between",
-                    alignItems = "center",
-                    children = {
-                        UI.Panel {
-                            flexDirection = "row",
-                            alignItems = "center",
-                            gap = 4,
-                            children = {
-                                UI.Label {
-                                    text = "玩家: " .. customName,
-                                    fontSize = 11,
-                                    fontColor = { 254, 240, 138, 255 },
-                                },
-                                CreateCompactButton({
-                                    text = "改名",
-                                    variant = "secondary",
-                                    isCompact = true,
-                                    height = 22,
-                                    paddingHorizontal = 6,
-                                    fontSize = 10,
-                                    onClick = function()
-                                        context.showChangeNameModal = true
-                                        context.tempInputName = customName
-                                        context.requestRebuild()
-                                    end,
-                                }),
-                            }
-                        },
-                        UI.Label {
-                            text = string.format("积分: %d | 胜率: %s | 连胜: %d", currentScore, winRateStr, streak),
-                            fontSize = 10,
-                            fontColor = { 234, 214, 152, 255 },
+    -- 存档战绩档案栏（统一采用两层结构：上层玩家身份与战绩指标，下层三大功能操作按钮，彻底杜绝溢出飞出屏幕）
+    local saveStatsBar = UI.Panel {
+        width = "100%",
+        paddingHorizontal = isCompact and 10 or 14,
+        paddingVertical = isCompact and 6 or 8,
+        backgroundColor = { 10, 46, 33, 225 },
+        borderRadius = 10,
+        borderWidth = 1,
+        borderColor = { 218, 165, 32, 135 },
+        flexDirection = "column",
+        gap = 6,
+        alignItems = "center",
+        children = {
+            -- 第一层：玩家昵称 + 改名按钮 + 核心战绩数据
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                justifyContent = "space-between",
+                alignItems = "center",
+                flexWrap = "wrap",
+                gap = 4,
+                children = {
+                    UI.Panel {
+                        flexDirection = "row",
+                        alignItems = "center",
+                        gap = 5,
+                        children = {
+                            UI.Label {
+                                text = "玩家: " .. customName,
+                                fontSize = isCompact and 11 or 12,
+                                fontColor = { 254, 240, 138, 255 },
+                            },
+                            CreateCompactButton({
+                                text = "改名",
+                                variant = "secondary",
+                                isCompact = true,
+                                height = 22,
+                                paddingHorizontal = 6,
+                                fontSize = 10,
+                                onClick = function()
+                                    context.showChangeNameModal = true
+                                    context.tempInputName = customName
+                                    context.requestRebuild()
+                                end,
+                            }),
+                        }
+                    },
+                    UI.Panel {
+                        flexDirection = "row",
+                        alignItems = "center",
+                        gap = isCompact and 5 or 8,
+                        children = {
+                            UI.Label {
+                                text = string.format("积分: %d", currentScore),
+                                fontSize = isCompact and 11 or 12,
+                                fontColor = { 253, 224, 71, 255 },
+                            },
+                            UI.Label {
+                                text = "|",
+                                fontSize = 10,
+                                fontColor = { 100, 116, 139, 180 },
+                            },
+                            UI.Label {
+                                text = string.format("胜率: %s", winRateStr),
+                                fontSize = isCompact and 10 or 11,
+                                fontColor = { 226, 232, 240, 235 },
+                            },
+                            UI.Label {
+                                text = "|",
+                                fontSize = 10,
+                                fontColor = { 100, 116, 139, 180 },
+                            },
+                            UI.Label {
+                                text = string.format("连胜: %d", streak),
+                                fontSize = isCompact and 10 or 11,
+                                fontColor = { 226, 232, 240, 235 },
+                            },
+                            UI.Label {
+                                text = "|",
+                                fontSize = 10,
+                                fontColor = { 100, 116, 139, 180 },
+                            },
+                            UI.Label {
+                                text = string.format("最高: x%d", gs.maxMultiplier or 1),
+                                fontSize = isCompact and 10 or 11,
+                                fontColor = { 226, 232, 240, 235 },
+                            },
                         }
                     }
-                },
-                UI.Panel {
-                    width = "100%",
-                    flexDirection = "row",
-                    gap = 4,
-                    alignItems = "center",
-                    children = {
-                        CreateCompactButton({
-                            text = "全服天梯",
-                            variant = "warning",
-                            isCompact = true,
-                            flex = 1,
-                            height = 28,
-                            paddingHorizontal = 4,
-                            fontSize = 11,
-                            onClick = function()
-                                context.showLeaderboardModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                        CreateCompactButton({
-                            text = "详细战绩",
-                            variant = "info",
-                            isCompact = true,
-                            flex = 1,
-                            height = 28,
-                            paddingHorizontal = 4,
-                            fontSize = 11,
-                            onClick = function()
-                                context.showStatsModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                        CreateCompactButton({
-                            text = "重置",
-                            variant = "danger",
-                            isCompact = true,
-                            flex = 1,
-                            height = 28,
-                            paddingHorizontal = 4,
-                            fontSize = 11,
-                            onClick = function()
-                                context.showResetConfirmModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                    }
+                }
+            },
+            -- 第二层：三大核心操作按钮（全服天梯、详细战绩、重置数据）
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                justifyContent = "center",
+                alignItems = "center",
+                gap = isCompact and 6 or 10,
+                children = {
+                    CreateCompactButton({
+                        text = "全服天梯",
+                        variant = "warning",
+                        isCompact = true,
+                        flex = 1,
+                        maxWidth = 140,
+                        height = isCompact and 28 or 30,
+                        paddingHorizontal = 8,
+                        fontSize = 11,
+                        onClick = function()
+                            context.showLeaderboardModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "详细战绩",
+                        variant = "info",
+                        isCompact = true,
+                        flex = 1,
+                        maxWidth = 140,
+                        height = isCompact and 28 or 30,
+                        paddingHorizontal = 8,
+                        fontSize = 11,
+                        onClick = function()
+                            context.showStatsModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
+                    CreateCompactButton({
+                        text = "重置战绩",
+                        variant = "danger",
+                        isCompact = true,
+                        flex = 1,
+                        maxWidth = 140,
+                        height = isCompact and 28 or 30,
+                        paddingHorizontal = 8,
+                        fontSize = 11,
+                        onClick = function()
+                            context.showResetConfirmModal = true
+                            context.requestRebuild()
+                        end,
+                    }),
                 }
             }
         }
-    else
-        saveStatsBar = UI.Panel {
-            width = "100%",
-            paddingHorizontal = isCompact and 10 or 16,
-            paddingVertical = isCompact and 6 or 9,
-            backgroundColor = { 10, 46, 33, 225 },
-            borderRadius = 10,
-            borderWidth = 1,
-            borderColor = { 218, 165, 32, 135 },
-            flexDirection = "row",
-            justifyContent = "space-between",
-            alignItems = "center",
-            gap = 8,
-            children = {
-                UI.Panel {
-                    flexDirection = "row",
-                    alignItems = "center",
-                    gap = 6,
-                    children = {
-                        UI.Label {
-                            text = string.format("玩家: 【%s】", customName),
-                            fontSize = isCompact and 10 or 12,
-                            fontColor = { 254, 240, 138, 255 },
-                        },
-                        CreateCompactButton({
-                            text = "改名",
-                            variant = "secondary",
-                            isCompact = true,
-                            height = isCompact and 20 or 24,
-                            paddingHorizontal = isCompact and 6 or 8,
-                            fontSize = 10,
-                            onClick = function()
-                                context.showChangeNameModal = true
-                                context.tempInputName = customName
-                                context.requestRebuild()
-                            end,
-                        }),
-                        UI.Label {
-                            text = string.format("|  积分: %d  |  胜率: %s  |  连胜: %d  |  最高倍数: x%d",
-                                currentScore, winRateStr, streak, gs.maxMultiplier or 1),
-                            fontSize = isCompact and 10 or 12,
-                            flexShrink = 1,
-                            fontColor = { 234, 214, 152, 255 },
-                        },
-                    }
-                },
-                UI.Panel {
-                    flexDirection = "row",
-                    gap = 6,
-                    alignItems = "center",
-                    children = {
-                        CreateCompactButton({
-                            text = "全服天梯",
-                            variant = "warning",
-                            isCompact = true,
-                            height = isCompact and 24 or 28,
-                            paddingHorizontal = isCompact and 8 or 12,
-                            fontSize = isCompact and 10 or 11,
-                            onClick = function()
-                                context.showLeaderboardModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                        CreateCompactButton({
-                            text = "详细战绩",
-                            variant = "info",
-                            isCompact = true,
-                            height = isCompact and 24 or 28,
-                            paddingHorizontal = isCompact and 8 or 12,
-                            fontSize = isCompact and 10 or 11,
-                            onClick = function()
-                                context.showStatsModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                        CreateCompactButton({
-                            text = "重置",
-                            variant = "danger",
-                            isCompact = true,
-                            height = isCompact and 24 or 28,
-                            paddingHorizontal = isCompact and 6 or 10,
-                            fontSize = isCompact and 10 or 11,
-                            onClick = function()
-                                context.showResetConfirmModal = true
-                                context.requestRebuild()
-                            end,
-                        }),
-                    }
-                }
-            }
-        }
-    end
+    }
 
     -- 底部操作按钮组（移动端双行强化触控）
     local menuActionPanel
@@ -424,6 +376,7 @@ function MenuView.build(context)
 
         menuActionPanel = UI.Panel {
             flexDirection = "row",
+            flexWrap = "wrap",
             gap = isCompact and 8 or 12,
             marginTop = 2,
             justifyContent = "center",

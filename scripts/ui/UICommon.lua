@@ -88,18 +88,26 @@ function UICommon.createCompactButton(opts)
     end
 
     local btnHeight = opts.height or defaultHeight
-    local minTouchHeight = isCompact and 32 or 36
+    local minTouchHeight = isCompact and 30 or 34
+    local btnMinHeight = opts.minHeight or (opts.height and opts.height or minTouchHeight)
+
+    local btnFlexShrink = 0
+    if opts.flexShrink ~= nil then
+        btnFlexShrink = opts.flexShrink
+    elseif opts.flex ~= nil and opts.flex > 0 then
+        btnFlexShrink = 1
+    end
 
     return UI.Panel {
         id = opts.id,
         height = btnHeight,
-        minHeight = opts.minHeight or minTouchHeight,
+        minHeight = btnMinHeight,
         width = opts.width,
         minWidth = opts.minWidth,
         maxWidth = opts.maxWidth,
         flex = opts.flex,
         flexGrow = opts.flexGrow,
-        flexShrink = (opts.flexShrink ~= nil) and opts.flexShrink or 0,
+        flexShrink = btnFlexShrink,
         paddingHorizontal = opts.paddingHorizontal or defaultPaddingH,
         paddingVertical = opts.paddingVertical or 2,
         backgroundColor = bgColor,
