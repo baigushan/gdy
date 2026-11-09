@@ -94,7 +94,8 @@ local function HandleGameEvent(eventType, payload)
         uiDirty_ = true
     elseif eventType == "PLAY" and payload then
         SoundManager.playForCardPattern(payload.pattern)
-        VfxManager.onCardPlayed(payload.playerName, payload.pattern)
+        local vp = UICommon.getViewportMetrics()
+        VfxManager.onCardPlayed(payload.playerName, payload.pattern, payload.cards, payload.playerIdx, vp)
         uiDirty_ = true
     elseif eventType == "PASS" then
         SoundManager.play("pass", 1.0, 0.65)

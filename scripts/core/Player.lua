@@ -71,6 +71,25 @@ function Player:toggleSelectCard(cardId)
     end
 end
 
+-- 批量设置一组卡牌的选中状态 (targetState: true/false/nil)
+function Player:setCardsSelected(cardIds, targetState)
+    if not cardIds then return end
+    for _, cid in ipairs(cardIds) do
+        if targetState then
+            self.selectedMap[cid] = true
+        else
+            self.selectedMap[cid] = nil
+        end
+    end
+end
+
+-- 根据起始基准状态批量设置区间卡牌状态 (若起始为已选则批量取消，若起始为未选则批量选中)
+function Player:toggleCardsRange(cardIds, initialSelected)
+    local targetState = not (initialSelected == true)
+    self:setCardsSelected(cardIds, targetState)
+    return targetState
+end
+
 -- 清空选中
 function Player:clearSelection()
     self.selectedMap = {}

@@ -25,6 +25,7 @@ local SEAT_THEMES = {
 function CardView.createCardWidget(card, opts)
     opts = opts or {}
     local isSelected = opts.isSelected or false
+    local isSwiping = opts.isSwiping or false
     local isSmall = opts.isSmall or false
     local isNewDrawn = opts.isNewDrawn or false
 
@@ -46,20 +47,27 @@ function CardView.createCardWidget(card, opts)
         textColor = COLOR_BIG_JOKER
     end
 
-    -- 牌面底色与边框状态：选中态（香槟暖金高亮） / 新摸态（翡翠微光） / 普通态（丝光象牙白）
-    local bgColor = isSelected and { 255, 249, 224, 255 }
-        or (isNewDrawn and { 238, 253, 246, 255 } or { 251, 250, 246, 255 })
-    local borderColor = isSelected and { 234, 179, 8, 255 }
+    -- 牌面底色与边框状态：滑动预览态（青蓝微光） / 选中态（香槟暖金高亮） / 新摸态（翡翠微光） / 普通态（丝光象牙白）
+    local bgColor = isSwiping and { 240, 249, 255, 255 }
+        or (isSelected and { 255, 249, 224, 255 }
+        or (isNewDrawn and { 238, 253, 246, 255 } or { 251, 250, 246, 255 }))
+    local borderColor = isSwiping and { 56, 189, 248, 245 }
+        or (isSelected and { 234, 179, 8, 255 }
         or (isNewDrawn and { 16, 185, 129, 245 }
-        or (isPowerTwo and { 212, 160, 23, 210 } or { 186, 196, 210, 245 }))
-    local borderWidth = (isSelected or isNewDrawn) and 2.5 or 1.5
+        or (isPowerTwo and { 212, 160, 23, 210 } or { 186, 196, 210, 245 })))
+    local borderWidth = (isSwiping or isSelected or isNewDrawn) and 2.5 or 1.5
 
     local lift = opts.liftOffset or (isSmall and 0 or 12)
     local topOffset = 0
     local bottomOffset = 0
     if lift > 0 then
-        topOffset = isSelected and 0 or lift
-        bottomOffset = isSelected and lift or 0
+        local progress = opts.liftProgress
+        if progress == nil then
+            progress = (isSelected or isSwiping) and 1.0 or 0.0
+        end
+        local currentLift = math.floor(lift * progress)
+        topOffset = lift - currentLift
+        bottomOffset = currentLift
     end
 
     local cardPadding = math.max(2, math.floor(h * 0.045))
@@ -69,10 +77,12 @@ function CardView.createCardWidget(card, opts)
     if card.isJoker then
         local isBig = (card.rank == 17)
         local jokerTitle = isBig and "大王" or "小王"
-        local jokerBg = isSelected and { 255, 248, 220, 255 }
-            or (isBig and { 254, 246, 246, 255 } or { 245, 247, 254, 255 })
-        local jokerBorder = isSelected and { 234, 179, 8, 255 }
-            or (isBig and { 210, 38, 56, 225 } or { 72, 62, 208, 225 })
+        local jokerBg = isSwiping and { 240, 249, 255, 255 }
+            or (isSelected and { 255, 248, 220, 255 }
+            or (isBig and { 254, 246, 246, 255 } or { 245, 247, 254, 255 }))
+        local jokerBorder = isSwiping and { 56, 189, 248, 245 }
+            or (isSelected and { 234, 179, 8, 255 }
+            or (isBig and { 210, 38, 56, 225 } or { 72, 62, 208, 225 }))
         local badgeBg = isBig and { 254, 226, 226, 255 } or { 224, 231, 255, 255 }
 
         local jokerChildren = {
@@ -127,12 +137,15 @@ function CardView.createCardWidget(card, opts)
             marginBottom = bottomOffset,
             backgroundColor = jokerBg,
             borderRadius = cornerRadius,
-            borderWidth = (isSelected or isNewDrawn) and 2.5 or 1.8,
+            borderWidth = (isSwiping or isSelected or isNewDrawn) and 2.5 or 1.8,
             borderColor = jokerBorder,
             padding = cardPadding,
             justifyContent = "space-between",
             alignItems = "center",
             onClick = opts.onClick,
+            onPointerDown = opts.onPointerDown,
+            onPointerMove = opts.onPointerMove,
+            onPointerUp = opts.onPointerUp,
             children = jokerChildren,
         }
     end
@@ -221,6 +234,9 @@ function CardView.createCardWidget(card, opts)
         padding = cardPadding,
         justifyContent = "space-between",
         onClick = opts.onClick,
+        onPointerDown = opts.onPointerDown,
+        onPointerMove = opts.onPointerMove,
+        onPointerUp = opts.onPointerUp,
         children = cardChildren,
     }
 end

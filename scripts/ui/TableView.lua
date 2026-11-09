@@ -538,10 +538,17 @@ function TableView.build(context)
     local selectedCards = human:getSelectedCards()
     local isAutoTrust = gs:isPlayerAutoTrust(1)
 
-    local selectionPreviewText = "请选牌：点选单牌、对子、顺子或炸弹（可直接点击【提示】）"
+    local selectionPreviewText = "请选牌：点击或滑动多选（可直接点击【提示】）"
     local selectionPreviewColor = { 148, 163, 184, 255 }
 
-    if isAutoTrust then
+    if context.swipeState and context.swipeState.isSwiping then
+        local swipedCount = 0
+        for _ in pairs(context.swipeState.swipedIndices or {}) do
+            swipedCount = swipedCount + 1
+        end
+        selectionPreviewText = string.format("滑动选牌中：已划过 %d 张牌 · 松手即可确认", swipedCount)
+        selectionPreviewColor = { 56, 189, 248, 255 }
+    elseif isAutoTrust then
         if isHumanTurn then
             local lastCard = human.hand[1]
             local canBeat = CardPattern.canBeat({ lastCard }, targetPattern)
@@ -707,10 +714,16 @@ function TableView.build(context)
                     context.requestRebuild()
                 end,
             }))
+            local isPlayable = false
+            if #selectedCards > 0 then
+                local canBeat, _ = CardPattern.canBeat(selectedCards, targetPattern)
+                isPlayable = canBeat
+            end
+
             table.insert(actionBarContent, CreateCompactButton({
                 id = "btn_play",
-                text = "立即出牌",
-                variant = "primary",
+                text = isPlayable and "立即出牌 (可压)" or "立即出牌",
+                variant = isPlayable and "warning" or "primary",
                 isCompact = isCompact,
                 minWidth = vp.isNarrow and 88 or 92,
                 height = actionBarHeight,
@@ -787,6 +800,7 @@ function TableView.build(context)
     for idx, card in ipairs(human.hand) do
         local isSel = human.selectedMap[card.id] or false
         local isNew = (gs.lastDrawnCardId ~= nil and card.id == gs.lastDrawnCardId)
+        local isSwiping = (context.swipeState and context.swipeState.swipedIndices and context.swipeState.swipedIndices[idx]) or false
         local cid = card.id
         table.insert(handCardWidgets, CardView.createCardWidget(card, {
             id = "hand_card_" .. tostring(idx),
@@ -794,12 +808,57 @@ function TableView.build(context)
             height = cardH,
             liftOffset = liftOffset,
             isSelected = isSel,
+            isSwiping = isSwiping,
             isNewDrawn = isNew,
             isSmall = false,
             onClick = function()
-                if isPlaying then
+                if isPlaying and not (context.swipeState and context.swipeState.isSwiping) then
                     SoundManager.play("select")
                     human:toggleSelectCard(cid)
+                    context.requestRebuild()
+                end
+            end,
+            onPointerDown = function(event, widget)
+                if not isPlaying then return end
+                context.swipeState = {
+                    startIdx = idx,
+                    currentIdx = idx,
+                    isSwiping = false,
+                    startSelected = isSel,
+                    swipedIndices = { [idx] = true },
+                }
+            end,
+            onPointerMove = function(event, widget)
+                if not isPlaying or not context.swipeState then return end
+                local st = context.swipeState
+                if st.currentIdx ~= idx then
+                    st.isSwiping = true
+                    st.currentIdx = idx
+                    local minIdx = math.min(st.startIdx, idx)
+                    local maxIdx = math.max(st.startIdx, idx)
+                    st.swipedIndices = {}
+                    for k = minIdx, maxIdx do
+                        st.swipedIndices[k] = true
+                    end
+                    SoundManager.play("select", 1.15, 0.40)
+                    context.requestRebuild()
+                end
+            end,
+            onPointerUp = function(event, widget)
+                if not isPlaying or not context.swipeState then return end
+                local st = context.swipeState
+                context.swipeState = nil
+
+                if st.isSwiping then
+                    local targetState = not st.startSelected
+                    local cardIds = {}
+                    for k = 1, #human.hand do
+                        if st.swipedIndices[k] and human.hand[k] then
+                            table.insert(cardIds, human.hand[k].id)
+                        end
+                    end
+                    human:setCardsSelected(cardIds, targetState)
+                    SoundManager.play("select", 1.05, 0.75)
                     context.requestRebuild()
                 end
             end,
@@ -896,14 +955,39 @@ function TableView.build(context)
                 flexShrink = 0,
                 backgroundColor = { 5, 16, 12, 180 },
                 borderRadius = isCompact and 8 or 12,
-                borderWidth = 1,
-                borderColor = { 218, 165, 32, 55 },
+                borderWidth = (context.swipeState and context.swipeState.isSwiping) and 1.8 or 1,
+                borderColor = (context.swipeState and context.swipeState.isSwiping)
+                    and { 56, 189, 248, 210 } or { 218, 165, 32, 55 },
                 paddingHorizontal = 4,
                 flexDirection = "row",
                 flexWrap = "no-wrap",
                 justifyContent = "center",
                 alignItems = "center",
                 gap = cardGap,
+                onPointerUp = function(event, widget)
+                    if context.swipeState then
+                        local st = context.swipeState
+                        context.swipeState = nil
+                        if st.isSwiping then
+                            local targetState = not st.startSelected
+                            local cardIds = {}
+                            for k = 1, #human.hand do
+                                if st.swipedIndices[k] and human.hand[k] then
+                                    table.insert(cardIds, human.hand[k].id)
+                                end
+                            end
+                            human:setCardsSelected(cardIds, targetState)
+                            SoundManager.play("select", 1.05, 0.75)
+                            context.requestRebuild()
+                        end
+                    end
+                end,
+                onPointerCancel = function(event, widget)
+                    if context.swipeState then
+                        context.swipeState = nil
+                        context.requestRebuild()
+                    end
+                end,
                 children = handCardWidgets,
             },
         }

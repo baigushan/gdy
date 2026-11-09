@@ -4,11 +4,14 @@
 
 local UI = require("urhox-libs/UI")
 local CardPattern = require("core/CardPattern")
+local CardView = require("ui/CardView")
 
 local VfxManager = {}
 
 -- 当前激活的主横幅动效状态
 local activeBanner_ = nil
+-- 出牌飞行动画状态
+local activeFlight_ = nil
 -- 中央出牌舞台脉冲计时器
 local stagePulseTimer_ = 0
 local stagePulseDuration_ = 0
@@ -175,10 +178,57 @@ function VfxManager.triggerStagePulse(themeKey, duration)
     stagePulseTimer_ = stagePulseDuration_
 end
 
--- 根据出牌牌型触发对应视觉特效
-function VfxManager.onCardPlayed(playerName, pattern)
+-- 触发卡牌从指定席位抛掷飞向中央出牌舞台的平滑动效
+function VfxManager.triggerCardFly(cards, startPos, targetPos, duration, onComplete)
+    if not cards or #cards == 0 then
+        if onComplete then onComplete() end
+        return
+    end
+    activeFlight_ = {
+        cards = cards,
+        startPos = startPos or { x = 0, y = 0 },
+        targetPos = targetPos or { x = 0, y = 0 },
+        duration = duration or 0.28,
+        elapsed = 0,
+        onComplete = onComplete,
+    }
+end
+
+function VfxManager.isFlying()
+    return activeFlight_ ~= nil
+end
+
+-- 根据出牌牌型触发对应视觉特效与卡牌飞行动画
+function VfxManager.onCardPlayed(playerName, pattern, cards, playerIdx, vp)
     if not pattern then return end
     local pName = playerName or "玩家"
+
+    -- 若传入所出卡牌与席位，触发弧线出牌飞行动画
+    if cards and #cards > 0 and playerIdx and vp then
+        local w = vp.width or 400
+        local h = vp.height or 600
+        local startX = w * 0.5
+        local startY = h - 72
+
+        if playerIdx == 2 then
+            -- 西席 (左侧)
+            startX = math.max(30, w * 0.13)
+            startY = h * 0.38
+        elseif playerIdx == 3 then
+            -- 北席 (上方)
+            startX = w * 0.50
+            startY = math.max(40, h * 0.14)
+        elseif playerIdx == 4 then
+            -- 东席 (右侧)
+            startX = math.min(w - 30, w * 0.87)
+            startY = h * 0.38
+        end
+
+        local targetX = w * 0.5
+        local targetY = h * 0.44
+
+        VfxManager.triggerCardFly(cards, { x = startX, y = startY }, { x = targetX, y = targetY }, 0.28)
+    end
 
     if pattern.type == CardPattern.Type.ROCKET or pattern.type == "ROCKET" then
         VfxManager.triggerStagePulse("ROCKET", 1.8)
@@ -291,6 +341,18 @@ end
 function VfxManager.update(dt)
     local needRedraw = false
 
+    if activeFlight_ then
+        activeFlight_.elapsed = activeFlight_.elapsed + dt
+        if activeFlight_.elapsed >= activeFlight_.duration then
+            local cb = activeFlight_.onComplete
+            activeFlight_ = nil
+            if cb then
+                cb()
+            end
+        end
+        needRedraw = true
+    end
+
     if stagePulseTimer_ > 0 then
         stagePulseTimer_ = stagePulseTimer_ - dt
         if stagePulseTimer_ <= 0 then
@@ -340,32 +402,140 @@ end
 
 -- 构建悬浮动效层（position = "absolute", pointerEvents = "none"，绝不阻挡点击、绝不挤压手牌布局）
 function VfxManager.buildOverlayWidget(vp)
-    if not activeBanner_ then
+    if not activeBanner_ and not activeFlight_ then
         return nil
     end
 
     local isCompact = vp and vp.isCompact or false
-    local b = activeBanner_
-    local theme = b.theme
-    local p = math.max(0, math.min(1, b.elapsed / math.max(0.01, b.duration)))
+    local isNarrow = vp and vp.isNarrow or false
+    local overlayChildren = {}
 
-    -- 入场与退场透明度包络
-    local alphaFactor = 1.0
-    if p < 0.12 then
-        alphaFactor = p / 0.12
-    elseif p > 0.78 then
-        alphaFactor = (1.0 - p) / 0.22
+    -- 1. 出牌飞行动画渲染（卡牌从出牌席位弧线抛掷到桌面中央舞台）
+    if activeFlight_ then
+        local f = activeFlight_
+        local p = math.max(0, math.min(1.0, f.elapsed / math.max(0.01, f.duration)))
+        local ease = 1.0 - (1.0 - p) * (1.0 - p) -- ease-out quad
+        local curX = f.startPos.x + (f.targetPos.x - f.startPos.x) * ease
+        local curY = f.startPos.y + (f.targetPos.y - f.startPos.y) * ease
+        local arc = math.sin(p * math.pi) * 36
+        curY = curY - arc
+
+        local cW = isNarrow and 34 or (isCompact and 40 or 46)
+        local cH = math.floor(cW * 1.38)
+        local count = #f.cards
+        local cardGap = (count <= 3) and 4 or 2
+        local totalCardsW = count * cW + math.max(0, count - 1) * cardGap
+
+        local flyingWidgets = {}
+        for _, card in ipairs(f.cards) do
+            table.insert(flyingWidgets, CardView.createCardWidget(card, {
+                width = cW,
+                height = cH,
+                isSmall = true,
+                liftOffset = 0,
+            }))
+        end
+
+        table.insert(overlayChildren, UI.Panel {
+            id = "vfx_flying_cards",
+            position = "absolute",
+            pointerEvents = "none",
+            left = math.floor(curX - totalCardsW * 0.5),
+            top = math.floor(curY - cH * 0.5),
+            flexDirection = "row",
+            gap = cardGap,
+            children = flyingWidgets,
+        })
     end
-    alphaFactor = math.max(0.08, math.min(1.0, alphaFactor))
 
-    -- 呼吸高光条宽度百分比
-    local barPercent = math.max(15, math.min(100, math.floor((1.0 - p * 0.75) * 100)))
-
-    -- 背景全屏瞬间闪光（仅在特效前 45% 时间内柔和显现并衰减）
+    -- 2. 牌型 / 翻倍大横幅特效渲染
     local screenFlashColor = { 0, 0, 0, 0 }
-    if theme.flashColor and p < 0.45 then
-        local flashFactor = (1.0 - (p / 0.45)) ^ 1.8
-        screenFlashColor = scaleAlpha(theme.flashColor, flashFactor)
+    if activeBanner_ then
+        local b = activeBanner_
+        local theme = b.theme
+        local p = math.max(0, math.min(1, b.elapsed / math.max(0.01, b.duration)))
+
+        -- 入场与退场透明度包络
+        local alphaFactor = 1.0
+        if p < 0.12 then
+            alphaFactor = p / 0.12
+        elseif p > 0.78 then
+            alphaFactor = (1.0 - p) / 0.22
+        end
+        alphaFactor = math.max(0.08, math.min(1.0, alphaFactor))
+
+        -- 呼吸高光条宽度百分比
+        local barPercent = math.max(15, math.min(100, math.floor((1.0 - p * 0.75) * 100)))
+
+        -- 背景全屏瞬间闪光（仅在特效前 45% 时间内柔和显现并衰减）
+        if theme.flashColor and p < 0.45 then
+            local flashFactor = (1.0 - (p / 0.45)) ^ 1.8
+            screenFlashColor = scaleAlpha(theme.flashColor, flashFactor)
+        end
+
+        local bannerWidget = UI.Panel {
+            id = "vfx_banner_card",
+            pointerEvents = "none",
+            padding = 3,
+            backgroundColor = scaleAlpha(theme.outerBg, alphaFactor),
+            borderRadius = isCompact and 12 or 16,
+            borderWidth = 2,
+            borderColor = scaleAlpha(theme.outerBorder, alphaFactor),
+            alignItems = "center",
+            children = {
+                -- 内层高对比度铭牌
+                UI.Panel {
+                    pointerEvents = "none",
+                    paddingHorizontal = isCompact and 18 or 30,
+                    paddingVertical = isCompact and 7 or 11,
+                    backgroundColor = scaleAlpha(theme.innerBg, alphaFactor),
+                    borderRadius = isCompact and 10 or 13,
+                    borderWidth = 1,
+                    borderColor = scaleAlpha(theme.innerBorder, alphaFactor),
+                    alignItems = "center",
+                    gap = isCompact and 2 or 4,
+                    children = {
+                        -- 顶部胶囊标签
+                        UI.Panel {
+                            pointerEvents = "none",
+                            paddingHorizontal = isCompact and 8 or 12,
+                            paddingVertical = 1,
+                            backgroundColor = scaleAlpha(theme.badgeBg, alphaFactor),
+                            borderRadius = 6,
+                            children = {
+                                UI.Label {
+                                    text = b.badgeLabel,
+                                    fontSize = isCompact and 9 or 11,
+                                    fontColor = scaleAlpha(theme.badgeText, alphaFactor),
+                                }
+                            }
+                        },
+                        -- 主标题大字
+                        UI.Label {
+                            text = b.titleText,
+                            fontSize = isCompact and 16 or 22,
+                            fontColor = scaleAlpha(theme.titleColor, alphaFactor),
+                        },
+                        -- 副标题描述
+                        UI.Label {
+                            text = b.subtitleText,
+                            fontSize = isCompact and 11 or 13,
+                            fontColor = scaleAlpha(theme.subColor, alphaFactor),
+                        },
+                        -- 底部流光能量条
+                        UI.Panel {
+                            pointerEvents = "none",
+                            width = tostring(barPercent) .. "%",
+                            height = 2,
+                            marginTop = 2,
+                            backgroundColor = scaleAlpha(theme.barColor, alphaFactor),
+                            borderRadius = 1,
+                        }
+                    }
+                }
+            }
+        }
+        table.insert(overlayChildren, bannerWidget)
     end
 
     return UI.Panel {
@@ -380,71 +550,7 @@ function VfxManager.buildOverlayWidget(vp)
         justifyContent = "flex-start",
         alignItems = "center",
         paddingTop = isCompact and 38 or 54,
-        children = {
-            -- 外层皇家黑金/赤金流光框
-            UI.Panel {
-                id = "vfx_banner_card",
-                pointerEvents = "none",
-                padding = 3,
-                backgroundColor = scaleAlpha(theme.outerBg, alphaFactor),
-                borderRadius = isCompact and 12 or 16,
-                borderWidth = 2,
-                borderColor = scaleAlpha(theme.outerBorder, alphaFactor),
-                alignItems = "center",
-                children = {
-                    -- 内层高对比度铭牌
-                    UI.Panel {
-                        pointerEvents = "none",
-                        paddingHorizontal = isCompact and 18 or 30,
-                        paddingVertical = isCompact and 7 or 11,
-                        backgroundColor = scaleAlpha(theme.innerBg, alphaFactor),
-                        borderRadius = isCompact and 10 or 13,
-                        borderWidth = 1,
-                        borderColor = scaleAlpha(theme.innerBorder, alphaFactor),
-                        alignItems = "center",
-                        gap = isCompact and 2 or 4,
-                        children = {
-                            -- 顶部胶囊标签
-                            UI.Panel {
-                                pointerEvents = "none",
-                                paddingHorizontal = isCompact and 8 or 12,
-                                paddingVertical = 1,
-                                backgroundColor = scaleAlpha(theme.badgeBg, alphaFactor),
-                                borderRadius = 6,
-                                children = {
-                                    UI.Label {
-                                        text = b.badgeLabel,
-                                        fontSize = isCompact and 9 or 11,
-                                        fontColor = scaleAlpha(theme.badgeText, alphaFactor),
-                                    }
-                                }
-                            },
-                            -- 主标题大字
-                            UI.Label {
-                                text = b.titleText,
-                                fontSize = isCompact and 16 or 22,
-                                fontColor = scaleAlpha(theme.titleColor, alphaFactor),
-                            },
-                            -- 副标题描述
-                            UI.Label {
-                                text = b.subtitleText,
-                                fontSize = isCompact and 11 or 13,
-                                fontColor = scaleAlpha(theme.subColor, alphaFactor),
-                            },
-                            -- 底部流光能量条
-                            UI.Panel {
-                                pointerEvents = "none",
-                                width = tostring(barPercent) .. "%",
-                                height = 2,
-                                marginTop = 2,
-                                backgroundColor = scaleAlpha(theme.barColor, alphaFactor),
-                                borderRadius = 1,
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        children = overlayChildren,
     }
 end
 
@@ -458,6 +564,7 @@ end
 
 function VfxManager.clear()
     activeBanner_ = nil
+    activeFlight_ = nil
     stagePulseTimer_ = 0
     vfxHistory_ = {}
 end
