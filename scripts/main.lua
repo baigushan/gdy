@@ -174,8 +174,19 @@ function Start()
                     if nicknames and nicknames[1] and nicknames[1].nickname and nicknames[1].nickname ~= "" then
                         local gs = appState_.gameState
                         if gs and (gs.customPlayerName == "牌圣玩家" or not gs.customPlayerName) then
-                            gs:setCustomPlayerName(nicknames[1].nickname, true)
-                            uiDirty_ = true
+                            local tapName = nicknames[1].nickname
+                            local ok, validName = gs:validatePlayerName(tapName)
+                            if ok then
+                                gs:setCustomPlayerName(validName, true)
+                                uiDirty_ = true
+                            else
+                                local uniqueName = tapName .. "_" .. tostring(math.random(11, 99))
+                                local ok2, validName2 = gs:validatePlayerName(uniqueName)
+                                if ok2 then
+                                    gs:setCustomPlayerName(validName2, true)
+                                    uiDirty_ = true
+                                end
+                            end
                         end
                     end
                 end

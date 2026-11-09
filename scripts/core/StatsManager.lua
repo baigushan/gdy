@@ -221,6 +221,79 @@ function StatsManager:updatePlayerName(oldName, newName)
     end
 end
 
+-- 检测全服范围内是否存在重复玩家姓名（严格排重，禁止与全服其他真实玩家重名）
+function StatsManager:isPlayerNameTaken(candidateName, currentUserId, currentName)
+    if not candidateName or type(candidateName) ~= "string" then
+        return false, nil
+    end
+    local target = candidateName:match("^%s*(.-)%s*$")
+    if not target or target == "" then
+        return false, nil
+    end
+
+    local myUid = currentUserId or (clientCloud and clientCloud.userId) or (GetUserId and GetUserId())
+    local myUidStr = myUid and tostring(myUid) or nil
+    local myCurrName = currentName and currentName:match("^%s*(.-)%s*$")
+
+    -- 当前玩家自身已使用的名称不视为冲突
+    if myCurrName and (target == myCurrName or target:lower() == myCurrName:lower()) then
+        return false, nil
+    end
+
+    -- 1. 遍历当前已解析全服天梯真实玩家列表进行比对
+    local list = self:getLeaderboardList(currentName)
+    for _, item in ipairs(list) do
+        local isSelf = item.isMe == true
+        if not isSelf and myUidStr and item.userId and tostring(item.userId) == myUidStr then
+            isSelf = true
+        end
+
+        if not isSelf and item.name then
+            local existing = item.name:match("^%s*(.-)%s*$")
+            if existing and (existing == target or existing:lower() == target:lower()) then
+                return true, string.format("【%s】已被全服其他玩家使用", target)
+            end
+        end
+    end
+
+    -- 2. 检索云端原始排行条目中的用户数据
+    if self.cloudRankItems and #self.cloudRankItems > 0 then
+        for _, it in ipairs(self.cloudRankItems) do
+            local cloudUid = it.userId or it.player
+            local isSelf = (myUidStr and cloudUid and tostring(cloudUid) == myUidStr)
+            if not isSelf then
+                local profileData = (it.score and it.score.profile) or {}
+                local customName = (it.score and it.score.player_custom_name) or profileData.name
+                local tapNick = self.cloudNicknames and cloudUid and self.cloudNicknames[cloudUid]
+                local candList = { customName, tapNick }
+                for _, n in ipairs(candList) do
+                    if n and type(n) == "string" then
+                        local trimmedN = n:match("^%s*(.-)%s*$")
+                        if trimmedN and (trimmedN == target or trimmedN:lower() == target:lower()) then
+                            return true, string.format("【%s】已被全服其他玩家使用", target)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 3. 检索本地缓存中的其他玩家条目
+    if self.leaderboard then
+        for k, v in pairs(self.leaderboard) do
+            local isSelf = (myCurrName and (k == myCurrName or (v.name and v.name == myCurrName)))
+            if not isSelf and v.name then
+                local existing = v.name:match("^%s*(.-)%s*$")
+                if existing and (existing == target or existing:lower() == target:lower()) then
+                    return true, string.format("【%s】已被全服其他玩家使用", target)
+                end
+            end
+        end
+    end
+
+    return false, nil
+end
+
 -- 异步从 clientCloud 拉取全服天梯排行榜与玩家昵称
 function StatsManager:fetchCloudLeaderboard(callback)
     if not (clientCloud and clientCloud.GetRankList) then

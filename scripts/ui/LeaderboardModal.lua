@@ -210,6 +210,7 @@ function LeaderboardModal.build(context)
                         onClick = function()
                             context.showChangeNameModal = true
                             context.tempInputName = customName
+                            context.nameErrorMsg = nil
                             context.requestRebuild()
                         end,
                     }),
@@ -264,6 +265,7 @@ function LeaderboardModal.build(context)
                         onClick = function()
                             context.showChangeNameModal = true
                             context.tempInputName = customName
+                            context.nameErrorMsg = nil
                             context.requestRebuild()
                         end,
                     }),

@@ -840,10 +840,53 @@ function Modals.buildChangeNameModal(context)
 
     local vp = GetViewportMetrics()
     local isCompact = vp.isCompact
+    local isShort = vp.isShort
     local gs = context.gameState
     local currentName = gs and gs.customPlayerName or "牌圣玩家"
     if context.tempInputName == nil then
         context.tempInputName = currentName
+    end
+
+    local function submitName()
+        local rawName = context.tempInputName or ""
+        if not gs or not gs.validatePlayerName then
+            return
+        end
+        local ok, validOrErr, isSame = gs:validatePlayerName(rawName)
+        if not ok then
+            context.nameErrorMsg = validOrErr
+            if context.showFeedback then
+                context.showFeedback(validOrErr)
+            end
+            context.requestRebuild()
+            return
+        end
+
+        if isSame then
+            context.showChangeNameModal = false
+            context.tempInputName = nil
+            context.nameErrorMsg = nil
+            if context.showFeedback then
+                context.showFeedback("当前已是该名称，未作变更")
+            end
+            context.requestRebuild()
+            return
+        end
+
+        local setOk, setMsg = gs:setCustomPlayerName(validOrErr)
+        if not setOk then
+            context.nameErrorMsg = setMsg or "修改失败，请重试！"
+            context.requestRebuild()
+            return
+        end
+
+        context.showChangeNameModal = false
+        context.tempInputName = nil
+        context.nameErrorMsg = nil
+        if context.showFeedback then
+            context.showFeedback(string.format("昵称已成功修改为【%s】！", validOrErr))
+        end
+        context.requestRebuild()
     end
 
     local quickNicknames = { "雀坛牌圣", "干瞪眼之王", "炸弹狂人", "截胡大师", "顺子天尊", "牌桌清道夫" }
@@ -857,11 +900,136 @@ function Modals.buildChangeNameModal(context)
             paddingHorizontal = isCompact and 8 or 10,
             fontSize = isCompact and 10 or 11,
             onClick = function()
-                context.tempInputName = nick
+                local candidate = nick
+                if gs and gs.validatePlayerName then
+                    local ok, _ = gs:validatePlayerName(candidate)
+                    if not ok then
+                        candidate = nick .. "_" .. tostring(math.random(11, 99))
+                    end
+                end
+                context.tempInputName = candidate
+                context.nameErrorMsg = nil
                 context.requestRebuild()
             end,
         }))
     end
+
+    local dialogChildren = {
+        UI.Panel {
+            alignItems = "center",
+            gap = 2,
+            children = {
+                UI.Label {
+                    text = "自定义游戏名称 (全服唯一)",
+                    fontSize = isCompact and 16 or 18,
+                    fontColor = { 245, 208, 97, 255 },
+                },
+                UI.Label {
+                    text = "设置专属游戏昵称 · 全服不可重名 · 仅限2~10个字符",
+                    fontSize = isCompact and 10 or 11,
+                    fontColor = { 148, 163, 184, 230 },
+                },
+            }
+        },
+
+        -- 昵称输入框
+        UI.Panel {
+            width = "100%",
+            paddingHorizontal = 12,
+            paddingVertical = 8,
+            backgroundColor = { 18, 34, 54, 240 },
+            borderRadius = 8,
+            borderWidth = 1.2,
+            borderColor = (context.nameErrorMsg and context.nameErrorMsg ~= "") and { 239, 68, 68, 240 } or { 56, 189, 248, 180 },
+            children = {
+                UI.TextField {
+                    value = context.tempInputName or "",
+                    placeholder = "请输入2~10位游戏昵称(不可重名)",
+                    maxLength = 10,
+                    fontSize = isCompact and 13 or 14,
+                    onChange = function(self, val)
+                        context.tempInputName = val
+                        context.nameErrorMsg = nil
+                    end,
+                    onSubmit = function(self, val)
+                        context.tempInputName = val
+                        submitName()
+                    end,
+                }
+            }
+        },
+    }
+
+    -- 错误排重提示面板（不可重名即时反馈）
+    if context.nameErrorMsg and context.nameErrorMsg ~= "" then
+        table.insert(dialogChildren, UI.Panel {
+            width = "100%",
+            paddingHorizontal = 10,
+            paddingVertical = 4,
+            backgroundColor = { 136, 24, 36, 240 },
+            borderRadius = 6,
+            borderWidth = 1,
+            borderColor = { 248, 113, 113, 230 },
+            alignItems = "center",
+            children = {
+                UI.Label {
+                    text = context.nameErrorMsg,
+                    fontSize = isCompact and 11 or 12,
+                    fontColor = { 254, 202, 202, 255 },
+                }
+            }
+        })
+    end
+
+    -- 快捷推荐昵称候选
+    table.insert(dialogChildren, UI.Panel {
+        width = "100%",
+        gap = 4,
+        children = {
+            UI.Label {
+                text = "快速选择推荐昵称：",
+                fontSize = isCompact and 10 or 11,
+                fontColor = { 203, 213, 225, 220 },
+            },
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                flexWrap = "wrap",
+                gap = 6,
+                children = quickChips,
+            }
+        }
+    })
+
+    -- 操作按钮行
+    table.insert(dialogChildren, UI.Panel {
+        flexDirection = "row",
+        gap = 12,
+        marginTop = 6,
+        children = {
+            CreateCompactButton({
+                text = "确认修改",
+                variant = "warning",
+                isCompact = isCompact,
+                height = isCompact and 34 or 38,
+                paddingHorizontal = 22,
+                onClick = submitName,
+            }),
+            CreateCompactButton({
+                text = "取消",
+                variant = "secondary",
+                isCompact = isCompact,
+                height = isCompact and 34 or 38,
+                paddingHorizontal = 20,
+                onClick = function()
+                    context.showChangeNameModal = false
+                    context.tempInputName = nil
+                    context.nameErrorMsg = nil
+                    context.requestRebuild()
+                end,
+            }),
+        }
+    })
 
     local dialogCard = UI.Panel {
         width = "90%",
@@ -875,116 +1043,7 @@ function Modals.buildChangeNameModal(context)
         borderWidth = 1.8,
         borderColor = { 218, 165, 32, 230 },
         alignItems = "center",
-        children = {
-            UI.Panel {
-                alignItems = "center",
-                gap = 2,
-                children = {
-                    UI.Label {
-                        text = "自定义游戏名称",
-                        fontSize = isCompact and 16 or 18,
-                        fontColor = { 245, 208, 97, 255 },
-                    },
-                    UI.Label {
-                        text = "设置专属游戏昵称 · 全服积分排行榜与对局均将展示此昵称",
-                        fontSize = isCompact and 10 or 11,
-                        fontColor = { 148, 163, 184, 230 },
-                    },
-                }
-            },
-
-            -- 昵称输入框
-            UI.Panel {
-                width = "100%",
-                paddingHorizontal = 12,
-                paddingVertical = 8,
-                backgroundColor = { 18, 34, 54, 240 },
-                borderRadius = 8,
-                borderWidth = 1.2,
-                borderColor = { 56, 189, 248, 180 },
-                children = {
-                    UI.TextField {
-                        value = context.tempInputName or "",
-                        placeholder = "请输入2~8位游戏昵称",
-                        maxLength = 10,
-                        fontSize = isCompact and 13 or 14,
-                        onChange = function(self, val)
-                            context.tempInputName = val
-                        end,
-                        onSubmit = function(self, val)
-                            context.tempInputName = val
-                        end,
-                    }
-                }
-            },
-
-            -- 快捷推荐昵称候选
-            UI.Panel {
-                width = "100%",
-                gap = 4,
-                children = {
-                    UI.Label {
-                        text = "快速选择推荐昵称：",
-                        fontSize = isCompact and 10 or 11,
-                        fontColor = { 203, 213, 225, 220 },
-                    },
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        flexWrap = "wrap",
-                        gap = 6,
-                        children = quickChips,
-                    }
-                }
-            },
-
-            -- 操作按钮行
-            UI.Panel {
-                flexDirection = "row",
-                gap = 12,
-                marginTop = 6,
-                children = {
-                    CreateCompactButton({
-                        text = "确认修改",
-                        variant = "warning",
-                        isCompact = isCompact,
-                        height = isCompact and 34 or 38,
-                        paddingHorizontal = 22,
-                        onClick = function()
-                            local newName = context.tempInputName or ""
-                            local trimmed = newName:match("^%s*(.-)%s*$")
-                            if trimmed and trimmed ~= "" then
-                                if gs then
-                                    gs:setCustomPlayerName(trimmed)
-                                end
-                                context.showChangeNameModal = false
-                                context.tempInputName = nil
-                                if context.showFeedback then
-                                    context.showFeedback(string.format("昵称已成功修改为【%s】！", trimmed))
-                                end
-                                context.requestRebuild()
-                            else
-                                if context.showFeedback then
-                                    context.showFeedback("请输入有效的昵称！")
-                                end
-                            end
-                        end,
-                    }),
-                    CreateCompactButton({
-                        text = "取消",
-                        variant = "secondary",
-                        isCompact = isCompact,
-                        height = isCompact and 34 or 38,
-                        paddingHorizontal = 20,
-                        onClick = function()
-                            context.showChangeNameModal = false
-                            context.tempInputName = nil
-                            context.requestRebuild()
-                        end,
-                    }),
-                }
-            }
-        }
+        children = dialogChildren,
     }
 
     return UI.Panel {

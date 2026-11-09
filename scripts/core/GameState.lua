@@ -114,15 +114,81 @@ function GameState:applySaveData(data)
     return true
 end
 
--- 设置或修改玩家自定义游戏昵称（支持即时同步手牌席位、排行榜与存档）
-function GameState:setCustomPlayerName(newName, isSilent)
-    if not newName or type(newName) ~= "string" then return false end
-    local trimmed = newName:match("^%s*(.-)%s*$")
-    if not trimmed or trimmed == "" then return false end
-    if #trimmed > 24 then
-        trimmed = trimmed:sub(1, 24)
+-- 校验玩家自定义昵称合法性与排重（不可重名、字数规范、杜绝系统保留词与AI名称冲突）
+function GameState:validatePlayerName(candidateName)
+    if not candidateName or type(candidateName) ~= "string" then
+        return false, "昵称不能为空！"
+    end
+    local trimmed = candidateName:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then
+        return false, "昵称不能为空，请输入有效字符！"
     end
 
+    -- 检查是否包含非法控制字符
+    if trimmed:find("[\r\n\t]") then
+        return false, "昵称不可包含空格或换行等控制字符！"
+    end
+
+    -- 计算实际字数长度（中文字符与英文字符均计为1字符）
+    local charCount = 0
+    for _ in trimmed:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        charCount = charCount + 1
+    end
+    if charCount < 2 then
+        return false, "昵称过短，长度至少需2个字符！"
+    end
+    if charCount > 10 then
+        return false, "昵称过长，最多支持10个字符！"
+    end
+
+    -- 1. 检查是否与当前名字完全相同
+    if self.customPlayerName and trimmed == self.customPlayerName then
+        return true, trimmed, true
+    end
+
+    -- 2. 检查是否与电脑AI选手重名或包含AI保留词
+    for _, aiName in ipairs(AI_NAMES) do
+        if trimmed == aiName or trimmed:lower() == aiName:lower() then
+            return false, "该名称与电脑AI选手重名，不可使用！"
+        end
+    end
+    if trimmed:match("%(AI%)") or trimmed:match("^电脑%d*$") or trimmed:match("^机器人") or trimmed:match("^系统") or trimmed:match("^官方") then
+        return false, "不可使用系统或电脑AI专属保留名称！"
+    end
+
+    -- 3. 检查是否与牌桌上其他席位选手重名
+    if self.players then
+        for i = 2, #self.players do
+            local p = self.players[i]
+            if p and p.name and (p.name == trimmed or p.name:lower() == trimmed:lower()) then
+                return false, "该名称与牌桌上其他选手重名，不可使用！"
+            end
+        end
+    end
+
+    -- 4. 检查是否与全服天梯榜中其他真实玩家重名
+    if self.statsManager and self.statsManager.isPlayerNameTaken then
+        local myUid = (clientCloud and clientCloud.userId) or (GetUserId and GetUserId())
+        local isTaken, reason = self.statsManager:isPlayerNameTaken(trimmed, myUid, self.customPlayerName)
+        if isTaken then
+            return false, (reason or "该名称已被全服其他玩家使用") .. "，不可重名！"
+        end
+    end
+
+    return true, trimmed, false
+end
+
+-- 设置或修改玩家自定义游戏昵称（支持即时排重校验、同步手牌席位、排行榜与云存档）
+function GameState:setCustomPlayerName(newName, isSilent)
+    local ok, validOrErr, isSame = self:validatePlayerName(newName)
+    if not ok then
+        return false, validOrErr
+    end
+    if isSame then
+        return true, self.customPlayerName
+    end
+
+    local trimmed = validOrErr
     local oldName = self.customPlayerName or "牌圣玩家"
     self.customPlayerName = trimmed
     if self.players and self.players[1] then
@@ -134,7 +200,7 @@ function GameState:setCustomPlayerName(newName, isSilent)
     if not isSilent then
         SaveManager.save(self)
     end
-    return true
+    return true, trimmed
 end
 
 -- 初始化或切换指定人数的玩家列表 (2~4人，1号为真人玩家，其余为AI)，并恢复对应模式下的存档积分
