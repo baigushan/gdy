@@ -154,7 +154,7 @@ function TableView.build(context)
                         end,
                     }),
                     CreateCompactButton({
-                        text = "积分榜",
+                        text = "全服榜",
                         variant = "warning",
                         isCompact = true,
                         height = isCompact and 26 or 30,
@@ -776,6 +776,11 @@ function TableView.build(context)
     local leaderboardModal = Modals.buildLeaderboardModal(context)
     if leaderboardModal then
         table.insert(rootChildren, leaderboardModal)
+    end
+
+    local changeNameModal = Modals.buildChangeNameModal(context)
+    if changeNameModal then
+        table.insert(rootChildren, changeNameModal)
     end
 
     local statsModal = Modals.buildStatsModal(context)

@@ -50,6 +50,7 @@ function GameState.new()
     self.statsManager = StatsManager.new()
     self.cardTracker = CardTracker.new()
     self.turnTimeoutSec = 30   -- 回合思考倒计时秒数（固定 30 秒）
+    self.customPlayerName = "牌圣玩家" -- 玩家自定义游戏名称（支持自由修改）
 
     -- 存档与多局连玩统计数据
     self.roundNumber = 1       -- 当前第几局
@@ -104,9 +105,35 @@ function GameState:applySaveData(data)
             self.maxMultiplier = self.statsManager.career.maxMultiplier
         end
     end
+    if data.customPlayerName and type(data.customPlayerName) == "string" and data.customPlayerName ~= "" then
+        self.customPlayerName = data.customPlayerName
+    end
     self.savedActiveRound = data.activeRound
 
     self:setupPlayers(self.playerCount)
+    return true
+end
+
+-- 设置或修改玩家自定义游戏昵称（支持即时同步手牌席位、排行榜与存档）
+function GameState:setCustomPlayerName(newName, isSilent)
+    if not newName or type(newName) ~= "string" then return false end
+    local trimmed = newName:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then return false end
+    if #trimmed > 24 then
+        trimmed = trimmed:sub(1, 24)
+    end
+
+    local oldName = self.customPlayerName or "牌圣玩家"
+    self.customPlayerName = trimmed
+    if self.players and self.players[1] then
+        self.players[1].name = trimmed
+    end
+    if self.statsManager then
+        self.statsManager:updatePlayerName(oldName, trimmed)
+    end
+    if not isSilent then
+        SaveManager.save(self)
+    end
     return true
 end
 
@@ -115,28 +142,23 @@ function GameState:setupPlayers(count)
     local newCount = math.max(2, math.min(4, count or 3))
     self.playerCount = newCount
     self.players = {}
-    table.insert(self.players, Player.new(1, "你 (玩家)", false))
+    local playerName = self.customPlayerName or "牌圣玩家"
+    table.insert(self.players, Player.new(1, playerName, false))
     for i = 2, self.playerCount do
         table.insert(self.players, Player.new(i, AI_NAMES[i - 1] or ("电脑" .. i), true))
     end
 
-    -- 优先从全场排行榜档案恢复选手累计积分，保持跨模式积分统一与持久化
+    -- 优先从全服排行榜档案恢复真人选手累计积分，保持跨模式积分统一与持久化
     local countKey = tostring(self.playerCount)
     if self.statsManager and self.statsManager.leaderboard then
-        for _, p in ipairs(self.players) do
-            local entry = self.statsManager.leaderboard[p.name]
-            if entry and entry.score then
-                p.score = tonumber(entry.score) or 1000
-            end
+        local entry = self.statsManager.leaderboard[playerName]
+        if entry and entry.score then
+            self.players[1].score = tonumber(entry.score) or 1000
         end
     else
         local savedScores = self.scoresByCount and self.scoresByCount[countKey]
-        if type(savedScores) == "table" then
-            for idx, p in ipairs(self.players) do
-                if savedScores[idx] then
-                    p.score = tonumber(savedScores[idx]) or 1000
-                end
-            end
+        if type(savedScores) == "table" and savedScores[1] then
+            self.players[1].score = tonumber(savedScores[1]) or 1000
         end
     end
 

@@ -58,6 +58,7 @@ function SaveManager.buildSavePayload(gameState)
     local payload = {
         version = 1,
         savedAt = os.time(),
+        customPlayerName = gameState.customPlayerName or "牌圣玩家",
         playerCount = gameState.playerCount,
         roundNumber = gameState.roundNumber or 1,
         totalRounds = gameState.totalRounds or 0,
@@ -120,7 +121,7 @@ function SaveManager.buildSavePayload(gameState)
     return payload
 end
 
--- 保存存档（同步更新内存缓存 + clientCloud 云变量持久化）
+-- 保存存档（同步更新内存缓存 + clientCloud 云变量持久化与全服排行榜同步）
 function SaveManager.save(gameState)
     local payload = SaveManager.buildSavePayload(gameState)
     memoryCache_ = payload
@@ -128,12 +129,23 @@ function SaveManager.save(gameState)
     if clientCloud and clientCloud.Set then
         pcall(function()
             clientCloud:Set(CLOUD_KEY, payload)
+            local human = gameState.players and gameState.players[1]
+            local cName = gameState.customPlayerName or (human and human.name) or "牌圣玩家"
+            local curScore = human and human.score or 1000
+
+            -- 同步至全服天梯榜积分
             if clientCloud.SetInt then
-                local human = gameState.players and gameState.players[1]
-                if human then
-                    clientCloud:SetInt("high_score", human.score)
-                end
+                clientCloud:SetInt("high_score", curScore)
             end
+
+            -- 同步玩家自定义名称与联机 Profile
+            clientCloud:Set("player_custom_name", cName)
+            clientCloud:Set("profile", {
+                name = cName,
+                score = curScore,
+                rounds = gameState.totalRounds or 0,
+                wins = gameState.humanWins or 0,
+            })
         end)
     end
 

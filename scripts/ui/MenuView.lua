@@ -81,6 +81,7 @@ function MenuView.build(context)
     local stats = gs.statsManager
     local winRateStr = stats and stats:getWinRateText() or "0.0%"
     local streak = stats and stats.career.currentStreak or 0
+    local customName = gs and gs.customPlayerName or "牌圣玩家"
 
     -- 存档战绩档案栏
     local saveStatsBar = UI.Panel {
@@ -96,12 +97,37 @@ function MenuView.build(context)
         alignItems = "center",
         gap = 8,
         children = {
-            UI.Label {
-                text = string.format("生涯战绩  |  积分: %d  |  对局: %d  |  胜率: %s  |  连胜: %d  |  最高倍数: x%d",
-                    currentScore, gs.totalRounds or 0, winRateStr, streak, gs.maxMultiplier or 1),
-                fontSize = isCompact and 10 or 12,
-                flexShrink = 1,
-                fontColor = { 234, 214, 152, 255 },
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 6,
+                children = {
+                    UI.Label {
+                        text = string.format("玩家: 【%s】", customName),
+                        fontSize = isCompact and 10 or 12,
+                        fontColor = { 254, 240, 138, 255 },
+                    },
+                    CreateCompactButton({
+                        text = "改名",
+                        variant = "secondary",
+                        isCompact = true,
+                        height = isCompact and 20 or 24,
+                        paddingHorizontal = isCompact and 6 or 8,
+                        fontSize = 10,
+                        onClick = function()
+                            context.showChangeNameModal = true
+                            context.tempInputName = customName
+                            context.requestRebuild()
+                        end,
+                    }),
+                    UI.Label {
+                        text = string.format("|  积分: %d  |  胜率: %s  |  连胜: %d  |  最高倍数: x%d",
+                            currentScore, winRateStr, streak, gs.maxMultiplier or 1),
+                        fontSize = isCompact and 10 or 12,
+                        flexShrink = 1,
+                        fontColor = { 234, 214, 152, 255 },
+                    },
+                }
             },
             UI.Panel {
                 flexDirection = "row",
@@ -109,7 +135,7 @@ function MenuView.build(context)
                 alignItems = "center",
                 children = {
                     CreateCompactButton({
-                        text = "排行榜",
+                        text = "全服天梯",
                         variant = "warning",
                         isCompact = true,
                         height = isCompact and 24 or 28,
@@ -152,7 +178,7 @@ function MenuView.build(context)
     -- 底部操作按钮组
     local menuActionButtons = {
         CreateCompactButton({
-            text = "积分排行榜",
+            text = "全服积分榜",
             variant = "warning",
             isCompact = isCompact,
             height = isCompact and 32 or 38,
@@ -275,17 +301,21 @@ function MenuView.build(context)
         }
     })
 
-    -- 主界面实时积分榜极速预览横幅
-    local rankingList = gs.statsManager and gs.statsManager:getLeaderboardList() or {}
+    -- 主界面实时全服积分榜极速预览横幅
+    local rankingList, myRankInfo = {}, { rank = 1 }
+    if gs.statsManager and gs.statsManager.getLeaderboardList then
+        rankingList, myRankInfo = gs.statsManager:getLeaderboardList(customName)
+    end
     local rankPreviewParts = {}
     for i = 1, math.min(3, #rankingList) do
         local it = rankingList[i]
         local prefix = (i == 1 and "冠军" or (i == 2 and "亚军" or "季军"))
         table.insert(rankPreviewParts, string.format("【%s】%s: %d分", prefix, it.name, it.score))
     end
+    local myRankDesc = string.format("我的排位: 第%d名", myRankInfo.rank or 1)
     local rankPreviewText = (#rankPreviewParts > 0)
-        and ("全场积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "  (点击查看)")
-        or "全场积分榜：记录所有选手积分与战绩 (点击查看)"
+        and ("全服积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "   ·   " .. myRankDesc .. " (点击查看)")
+        or "全服积分榜：记录所有真人玩家积分与战绩 (点击查看)"
 
     table.insert(cardChildren, UI.Panel {
         width = "100%",
@@ -352,6 +382,11 @@ function MenuView.build(context)
     local statsModal = Modals.buildStatsModal(context)
     if statsModal then
         table.insert(menuChildren, statsModal)
+    end
+
+    local changeNameModal = Modals.buildChangeNameModal(context)
+    if changeNameModal then
+        table.insert(menuChildren, changeNameModal)
     end
 
     local resetConfirmModal = Modals.buildResetConfirmModal(context)

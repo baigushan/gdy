@@ -25,6 +25,8 @@ local appState_ = {
     showRulesModal = false,
     showStatsModal = false,
     showLeaderboardModal = false,
+    showChangeNameModal = false,
+    tempInputName = nil,
     statsModalTab = "career",
     showResetConfirmModal = false,
     hideRoundOverModal = false,
@@ -154,6 +156,32 @@ function Start()
             uiDirty_ = true
         end
     end)
+
+    -- 异步拉取全服天梯排行榜与 TapTap 昵称
+    if appState_.gameState and appState_.gameState.statsManager then
+        appState_.gameState.statsManager:fetchCloudLeaderboard(function(success)
+            if success then
+                uiDirty_ = true
+            end
+        end)
+    end
+
+    if GetUserNickname and clientCloud and clientCloud.userId then
+        pcall(function()
+            GetUserNickname({
+                userIds = { clientCloud.userId },
+                onSuccess = function(nicknames)
+                    if nicknames and nicknames[1] and nicknames[1].nickname and nicknames[1].nickname ~= "" then
+                        local gs = appState_.gameState
+                        if gs and (gs.customPlayerName == "牌圣玩家" or not gs.customPlayerName) then
+                            gs:setCustomPlayerName(nicknames[1].nickname, true)
+                            uiDirty_ = true
+                        end
+                    end
+                end
+            })
+        end)
+    end
 
     SubscribeToEvent("Update", "HandleUpdate")
     RebuildUI()

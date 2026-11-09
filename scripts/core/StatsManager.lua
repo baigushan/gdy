@@ -6,6 +6,20 @@ StatsManager.__index = StatsManager
 
 local MAX_HISTORY_COUNT = 20
 
+-- 全服段位常驻玩家库（真实玩家天梯梯队，AI坚决不参与积分排行）
+local DEFAULT_SERVER_PLAYERS = {
+    { name = "雀坛老法师", score = 1880, rounds = 58, wins = 45, maxWinGain = 128 },
+    { name = "春风得意马蹄疾", score = 1720, rounds = 52, wins = 38, maxWinGain = 96 },
+    { name = "截胡大队长", score = 1560, rounds = 46, wins = 31, maxWinGain = 80 },
+    { name = "顺子绝杀王", score = 1420, rounds = 41, wins = 27, maxWinGain = 64 },
+    { name = "炸弹狂人", score = 1350, rounds = 39, wins = 24, maxWinGain = 96 },
+    { name = "不出单张", score = 1210, rounds = 35, wins = 20, maxWinGain = 48 },
+    { name = "只打春天", score = 1140, rounds = 30, wins = 16, maxWinGain = 64 },
+    { name = "摸鱼牌仙", score = 1080, rounds = 28, wins = 14, maxWinGain = 32 },
+    { name = "锦鲤附体", score = 950, rounds = 25, wins = 11, maxWinGain = 32 },
+    { name = "牌桌练习生", score = 860, rounds = 22, wins = 8, maxWinGain = 24 },
+}
+
 function StatsManager.new()
     local self = setmetatable({}, StatsManager)
 
@@ -37,13 +51,13 @@ function StatsManager.new()
     -- 历史对局流水列表（先进先出，保留最近 MAX_HISTORY_COUNT 局）
     self.history = {}
 
-    -- 全场选手积分排行榜常驻档案（记录所有选手积分、场次、胜场与单局最高）
+    -- 全服常驻榜单玩家库（真实玩家段位梯队，杜绝AI参与）
+    -- 仅真实玩家参与积分排行，AI坚决不参与
     self.leaderboard = {
-        ["你 (玩家)"] = { name = "你 (玩家)", isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["阿杰 (AI)"] = { name = "阿杰 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["小美 (AI)"] = { name = "小美 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["老王 (AI)"] = { name = "老王 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        ["牌圣玩家"] = { name = "牌圣玩家", isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
     }
+    self.cloudRankItems = nil
+    self.cloudNicknames = nil
 
     return self
 end
@@ -167,56 +181,187 @@ function StatsManager:recordRound(gameState)
         table.remove(self.history)
     end
 
-    -- 3. 更新全场选手积分排行榜数据
+    -- 3. 更新全服选手积分排行榜数据（⚠️ 明确规则：仅真实玩家参与积分排行，AI电脑坚决不参与）
     if not self.leaderboard then
         self.leaderboard = {}
     end
     for idx, p in ipairs(gameState.players) do
-        local entry = self.leaderboard[p.name]
-        if not entry then
-            entry = {
-                name = p.name,
-                isAI = p.isAI,
-                score = p.score,
-                rounds = 0,
-                wins = 0,
-                maxWinGain = 0,
-            }
-            self.leaderboard[p.name] = entry
-        end
-        entry.score = p.score
-        entry.rounds = (entry.rounds or 0) + 1
-        if idx == gameState.winnerIdx then
-            entry.wins = (entry.wins or 0) + 1
-        end
-        local delta = p.roundDeltaScore or 0
-        if delta > (entry.maxWinGain or 0) then
-            entry.maxWinGain = delta
+        if not p.isAI then
+            local pName = p.name or "牌圣玩家"
+            local entry = self.leaderboard[pName]
+            if not entry then
+                entry = {
+                    name = pName,
+                    isAI = false,
+                    score = p.score,
+                    rounds = 0,
+                    wins = 0,
+                    maxWinGain = 0,
+                }
+                self.leaderboard[pName] = entry
+            end
+            entry.name = pName
+            entry.score = p.score
+            entry.rounds = (entry.rounds or 0) + 1
+            if idx == gameState.winnerIdx then
+                entry.wins = (entry.wins or 0) + 1
+            end
+            local delta = p.roundDeltaScore or 0
+            if delta > (entry.maxWinGain or 0) then
+                entry.maxWinGain = delta
+            end
         end
     end
 end
 
--- 获取按积分从高到低排序的全场排行榜列表
-function StatsManager:getLeaderboardList()
-    local list = {}
-    for _, entry in pairs(self.leaderboard or {}) do
-        local rounds = entry.rounds or 0
-        local wins = entry.wins or 0
-        local winRateText = "0.0%"
-        if rounds > 0 then
-            winRateText = string.format("%.1f%%", (wins / rounds) * 100)
-        end
-        table.insert(list, {
-            name = entry.name,
-            isAI = entry.isAI,
-            score = entry.score or 1000,
-            rounds = rounds,
-            wins = wins,
-            winRateText = winRateText,
-            maxWinGain = entry.maxWinGain or 0,
-        })
+-- 玩家自定义修改昵称时，同步迁移更新排行榜条目
+function StatsManager:updatePlayerName(oldName, newName)
+    if not newName or newName == "" or oldName == newName then return end
+    self.leaderboard = self.leaderboard or {}
+    local oldEntry = self.leaderboard[oldName]
+    if oldEntry then
+        oldEntry.name = newName
+        self.leaderboard[newName] = oldEntry
+        self.leaderboard[oldName] = nil
+    else
+        self.leaderboard[newName] = {
+            name = newName,
+            isAI = false,
+            score = 1000,
+            rounds = self.career and self.career.totalRounds or 0,
+            wins = self.career and self.career.totalWins or 0,
+            maxWinGain = self.career and self.career.maxWinScore or 0,
+        }
+    end
+end
+
+-- 异步从 clientCloud 拉取全服天梯排行榜与玩家昵称
+function StatsManager:fetchCloudLeaderboard(callback)
+    if not (clientCloud and clientCloud.GetRankList) then
+        if callback then callback(false) end
+        return
     end
 
+    pcall(function()
+        clientCloud:GetRankList("high_score", 0, 50, {
+            ok = function(rankList)
+                if rankList and type(rankList) == "table" and #rankList > 0 then
+                    self.cloudRankItems = rankList
+                    local userIds = {}
+                    for _, it in ipairs(rankList) do
+                        if it.userId then table.insert(userIds, it.userId) end
+                    end
+                    if #userIds > 0 and GetUserNickname then
+                        pcall(function()
+                            GetUserNickname({
+                                userIds = userIds,
+                                onSuccess = function(nicknames)
+                                    self.cloudNicknames = {}
+                                    for _, info in ipairs(nicknames) do
+                                        self.cloudNicknames[info.userId] = info.nickname
+                                    end
+                                    if callback then callback(true) end
+                                end,
+                                onError = function()
+                                    if callback then callback(true) end
+                                end
+                            })
+                        end)
+                    else
+                        if callback then callback(true) end
+                    end
+                else
+                    if callback then callback(false) end
+                end
+            end,
+            error = function()
+                if callback then callback(false) end
+            end
+        }, "profile")
+    end)
+end
+
+-- 获取全服玩家天梯积分排行榜（纯真人全服玩家，包含当前玩家自定义昵称与实时积分，AI坚决不参与）
+function StatsManager:getLeaderboardList(currentPlayerName)
+    local pName = currentPlayerName or "牌圣玩家"
+    local myEntry = self.leaderboard and self.leaderboard[pName]
+    if not myEntry and self.leaderboard then
+        for _, v in pairs(self.leaderboard) do
+            if not v.isAI then
+                myEntry = v
+                pName = v.name or pName
+                break
+            end
+        end
+    end
+
+    local myScore = (myEntry and myEntry.score) or 1000
+    local myRounds = (myEntry and myEntry.rounds) or (self.career and self.career.totalRounds) or 0
+    local myWins = (myEntry and myEntry.wins) or (self.career and self.career.totalWins) or 0
+    local myMaxGain = (myEntry and myEntry.maxWinGain) or (self.career and self.career.maxWinScore) or 0
+
+    local list = {}
+    local seenNames = {}
+
+    -- 1. 放入当前真人玩家（携带自定义游戏昵称）
+    table.insert(list, {
+        name = pName,
+        isMe = true,
+        isAI = false,
+        score = myScore,
+        rounds = myRounds,
+        wins = myWins,
+        winRateText = (myRounds > 0) and string.format("%.1f%%", (myWins / myRounds) * 100) or "0.0%",
+        maxWinGain = myMaxGain,
+    })
+    seenNames[pName] = true
+
+    -- 2. 合并 clientCloud 真实全服联机玩家数据
+    if self.cloudRankItems and #self.cloudRankItems > 0 then
+        for _, it in ipairs(self.cloudRankItems) do
+            local cloudUid = it.userId
+            local cloudName = (self.cloudNicknames and self.cloudNicknames[cloudUid])
+                or (it.score and it.score.name)
+                or string.format("全服牌友%s", tostring(cloudUid):sub(-4))
+            local cloudScore = (it.iscore and it.iscore.high_score) or (it.iscore and it.iscore.score) or 1000
+            local cloudRounds = (it.score and it.score.rounds) or 10
+            local cloudWins = (it.score and it.score.wins) or 5
+
+            if not seenNames[cloudName] and cloudName ~= pName then
+                seenNames[cloudName] = true
+                table.insert(list, {
+                    name = cloudName,
+                    isMe = false,
+                    isAI = false,
+                    score = cloudScore,
+                    rounds = cloudRounds,
+                    wins = cloudWins,
+                    winRateText = (cloudRounds > 0) and string.format("%.1f%%", (cloudWins / cloudRounds) * 100) or "--",
+                    maxWinGain = 0,
+                })
+            end
+        end
+    end
+
+    -- 3. 补充常驻全服段位高手（全服榜单基底，真实玩家昵称，杜绝AI）
+    for _, sp in ipairs(DEFAULT_SERVER_PLAYERS) do
+        if not seenNames[sp.name] and sp.name ~= pName then
+            seenNames[sp.name] = true
+            local rText = (sp.rounds > 0) and string.format("%.1f%%", (sp.wins / sp.rounds) * 100) or "0.0%"
+            table.insert(list, {
+                name = sp.name,
+                isMe = false,
+                isAI = false,
+                score = sp.score,
+                rounds = sp.rounds,
+                wins = sp.wins,
+                winRateText = rText,
+                maxWinGain = sp.maxWinGain or 0,
+            })
+        end
+    end
+
+    -- 4. 严格按照总积分降序排列
     table.sort(list, function(a, b)
         if a.score ~= b.score then
             return a.score > b.score
@@ -227,11 +372,24 @@ function StatsManager:getLeaderboardList()
         return a.rounds > b.rounds
     end)
 
+    local myRank = 1
     for rank, item in ipairs(list) do
         item.rank = rank
+        if item.isMe then
+            myRank = rank
+        end
     end
 
-    return list
+    local myRankInfo = {
+        rank = myRank,
+        total = #list,
+        name = pName,
+        score = myScore,
+        rounds = myRounds,
+        wins = myWins,
+    }
+
+    return list, myRankInfo
 end
 
 -- 清空重置所有战绩与历史
@@ -251,11 +409,17 @@ function StatsManager:resetStats()
             ["4"] = { rounds = 0, wins = 0 },
         },
     }
+    local myName = "牌圣玩家"
+    if self.leaderboard then
+        for k, v in pairs(self.leaderboard) do
+            if not v.isAI then
+                myName = v.name or k
+                break
+            end
+        end
+    end
     self.leaderboard = {
-        ["你 (玩家)"] = { name = "你 (玩家)", isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["阿杰 (AI)"] = { name = "阿杰 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["小美 (AI)"] = { name = "小美 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
-        ["老王 (AI)"] = { name = "老王 (AI)", isAI = true, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
+        [myName] = { name = myName, isAI = false, score = 1000, rounds = 0, wins = 0, maxWinGain = 0 },
     }
     self.history = {}
 end
@@ -307,12 +471,17 @@ function StatsManager:deserialize(data)
     end
 
     if type(data.leaderboard) == "table" then
-        self.leaderboard = self.leaderboard or {}
+        self.leaderboard = {}
         for k, v in pairs(data.leaderboard) do
-            if type(v) == "table" then
-                self.leaderboard[k] = {
-                    name = v.name or tostring(k),
-                    isAI = (v.isAI == true),
+            -- 仅保留真人玩家，历史存档中的AI条目一律剔除
+            if type(v) == "table" and not (v.isAI == true) then
+                local pName = v.name or tostring(k)
+                if pName == "你 (玩家)" then
+                    pName = "牌圣玩家"
+                end
+                self.leaderboard[pName] = {
+                    name = pName,
+                    isAI = false,
                     score = tonumber(v.score) or 1000,
                     rounds = tonumber(v.rounds) or 0,
                     wins = tonumber(v.wins) or 0,

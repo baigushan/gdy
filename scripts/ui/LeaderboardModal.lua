@@ -1,5 +1,5 @@
 -- scripts/ui/LeaderboardModal.lua
--- 干瞪眼全场选手积分排行榜弹窗组件：实时按积分降序排序，记录全场选手数据
+-- 干瞪眼全服玩家积分排行榜弹窗组件：全服玩家天梯排行，支持玩家自定义名称，AI电脑不计入榜单
 
 local UI = require("urhox-libs/UI")
 local UICommon = require("ui/UICommon")
@@ -9,9 +9,13 @@ local GetViewportMetrics = UICommon.getViewportMetrics
 
 local LeaderboardModal = {}
 
--- 构建全场排行榜选手条目列表（供独立弹窗与战绩标签页共享调用）
-function LeaderboardModal.buildLeaderboardRows(stats, isCompact)
-    local list = stats and stats:getLeaderboardList() or {}
+-- 构建全服排行榜玩家条目列表（供独立弹窗与战绩标签页共享调用）
+function LeaderboardModal.buildLeaderboardRows(stats, isCompact, currentPlayerName)
+    local list = {}
+    if stats and stats.getLeaderboardList then
+        list = stats:getLeaderboardList(currentPlayerName)
+    end
+
     local rankRows = {}
     local rankMedals = { "【冠军 1】", "【亚军 2】", "【季军 3】" }
     local rankBorders = {
@@ -20,16 +24,16 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact)
         { 217, 119, 6, 220 },   -- 铜
     }
     local rankBgs = {
-        { 32, 46, 28, 235 },
+        { 34, 48, 26, 240 },
         { 24, 34, 48, 235 },
         { 36, 28, 24, 235 },
     }
 
     for _, item in ipairs(list) do
         local r = item.rank or 1
-        local isHuman = not item.isAI
-        local borderCol = rankBorders[r] or (isHuman and { 34, 197, 94, 200 } or { 71, 85, 105, 140 })
-        local bgCol = rankBgs[r] or (isHuman and { 16, 40, 32, 225 } or { 15, 23, 36, 215 })
+        local isMe = item.isMe == true
+        local borderCol = isMe and { 234, 179, 8, 240 } or (rankBorders[r] or { 71, 85, 105, 140 })
+        local bgCol = isMe and { 20, 50, 36, 245 } or (rankBgs[r] or { 15, 23, 36, 215 })
         local medalText = rankMedals[r] or string.format("【第 %d 名】", r)
 
         table.insert(rankRows, UI.Panel {
@@ -41,7 +45,7 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact)
             paddingVertical = isCompact and 5 or 7,
             backgroundColor = bgCol,
             borderRadius = 8,
-            borderWidth = 1.2,
+            borderWidth = isMe and 1.8 or 1.2,
             borderColor = borderCol,
             children = {
                 UI.Panel {
@@ -57,18 +61,18 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact)
                         UI.Label {
                             text = item.name,
                             fontSize = isCompact and 12 or 14,
-                            fontColor = isHuman and { 254, 240, 138, 255 } or { 241, 245, 249, 255 },
+                            fontColor = isMe and { 254, 240, 138, 255 } or { 241, 245, 249, 255 },
                         },
                         UI.Panel {
                             paddingHorizontal = 5,
                             paddingVertical = 1,
-                            backgroundColor = isHuman and { 16, 185, 129, 200 } or { 56, 189, 248, 140 },
+                            backgroundColor = isMe and { 234, 179, 8, 220 } or { 56, 189, 248, 160 },
                             borderRadius = 4,
                             children = {
                                 UI.Label {
-                                    text = isHuman and "真人选手" or "AI牌友",
+                                    text = isMe and "我 (玩家)" or "全服玩家",
                                     fontSize = 9,
-                                    fontColor = { 255, 255, 255, 255 },
+                                    fontColor = isMe and { 15, 23, 42, 255 } or { 255, 255, 255, 255 },
                                 }
                             }
                         }
@@ -97,7 +101,7 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact)
     return rankRows
 end
 
--- 构建独立全场排行榜弹窗
+-- 构建独立全服排行榜弹窗
 function LeaderboardModal.build(context)
     if not context.showLeaderboardModal then
         return nil
@@ -105,8 +109,16 @@ function LeaderboardModal.build(context)
 
     local vp = GetViewportMetrics()
     local isCompact = vp.isCompact
-    local stats = context.gameState.statsManager
-    local rankRows = LeaderboardModal.buildLeaderboardRows(stats, isCompact)
+    local isShort = vp.isShort
+    local gs = context.gameState
+    local customName = gs and gs.customPlayerName or "牌圣玩家"
+    local stats = gs and gs.statsManager
+
+    local rankList, myRankInfo = {}, { rank = 1, total = 1, score = 1000 }
+    if stats and stats.getLeaderboardList then
+        rankList, myRankInfo = stats:getLeaderboardList(customName)
+    end
+    local rankRows = LeaderboardModal.buildLeaderboardRows(stats, isCompact, customName)
 
     return UI.Panel {
         position = "absolute",
@@ -114,54 +126,117 @@ function LeaderboardModal.build(context)
         left = 0,
         right = 0,
         bottom = 0,
-        backgroundColor = { 4, 12, 10, 220 },
+        backgroundColor = { 4, 12, 10, 225 },
         justifyContent = "center",
         alignItems = "center",
         pointerEvents = "auto",
         children = {
             UI.Panel {
                 width = "92%",
-                maxWidth = 640,
-                padding = isCompact and 12 or 20,
-                gap = isCompact and 8 or 12,
+                maxWidth = 660,
+                padding = isCompact and 10 or 18,
+                gap = isShort and 5 or (isCompact and 7 or 10),
                 backgroundColor = { 11, 24, 38, 252 },
                 borderRadius = 16,
                 borderWidth = 1.8,
                 borderColor = { 218, 165, 32, 220 },
                 alignItems = "center",
                 children = {
+                    -- 标题区
                     UI.Panel {
                         alignItems = "center",
                         gap = 2,
                         children = {
                             UI.Label {
-                                text = "干瞪眼 · 全场积分排行榜",
+                                text = "干瞪眼 · 全服玩家积分风云榜",
                                 fontSize = isCompact and 16 or 19,
                                 fontColor = { 245, 208, 97, 255 },
                             },
                             UI.Label {
-                                text = "所有选手参与对局数据实时记录 · 按照当前累计积分从高到低排列",
+                                text = "全服玩家实时天梯积分排行 · 仅真人玩家参与 · 电脑AI不计入榜单",
                                 fontSize = isCompact and 10 or 12,
                                 fontColor = { 148, 163, 184, 230 },
                             },
                         }
                     },
+
+                    -- 我的个人天梯段位卡片（支持自定义改名）
                     UI.Panel {
                         width = "100%",
-                        gap = isCompact and 5 or 7,
+                        flexDirection = "row",
+                        justifyContent = "space-between",
+                        alignItems = "center",
+                        paddingHorizontal = isCompact and 10 or 14,
+                        paddingVertical = isCompact and 5 or 8,
+                        backgroundColor = { 14, 40, 28, 230 },
+                        borderRadius = 10,
+                        borderWidth = 1.2,
+                        borderColor = { 234, 179, 8, 180 },
+                        children = {
+                            UI.Panel {
+                                gap = 2,
+                                children = {
+                                    UI.Label {
+                                        text = string.format("我的全服排位: 【第 %d 名】 (共 %d 位全服玩家)", myRankInfo.rank or 1, myRankInfo.total or 1),
+                                        fontSize = isCompact and 11 or 13,
+                                        fontColor = { 254, 240, 138, 255 },
+                                    },
+                                    UI.Label {
+                                        text = string.format("当前玩家昵称: 【%s】   当前积分: %d 分   战绩: %d战%d胜",
+                                            customName, myRankInfo.score or 1000, myRankInfo.rounds or 0, myRankInfo.wins or 0),
+                                        fontSize = isCompact and 10 or 11,
+                                        fontColor = { 203, 213, 225, 230 },
+                                    },
+                                }
+                            },
+                            CreateCompactButton({
+                                text = "修改名称",
+                                variant = "warning",
+                                isCompact = true,
+                                height = isCompact and 26 or 30,
+                                paddingHorizontal = isCompact and 10 or 14,
+                                onClick = function()
+                                    context.showChangeNameModal = true
+                                    context.tempInputName = customName
+                                    context.requestRebuild()
+                                end,
+                            }),
+                        }
+                    },
+
+                    -- 滚动全服排行榜条目列表
+                    UI.Panel {
+                        width = "100%",
+                        maxHeight = isShort and 180 or (isCompact and 230 or 290),
+                        overflow = "scroll",
+                        gap = isCompact and 4 or 6,
                         children = rankRows,
                     },
+
+                    -- 底部操作按钮
                     UI.Panel {
                         flexDirection = "row",
-                        gap = 12,
+                        gap = isCompact and 8 or 12,
                         marginTop = 4,
                         children = {
                             CreateCompactButton({
-                                text = "查看详细技术统计",
+                                text = "自定义名称",
+                                variant = "warning",
+                                isCompact = isCompact,
+                                height = isCompact and 28 or 34,
+                                paddingHorizontal = 14,
+                                onClick = function()
+                                    context.showChangeNameModal = true
+                                    context.tempInputName = customName
+                                    context.requestRebuild()
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "详细技术统计",
                                 variant = "info",
                                 isCompact = isCompact,
-                                height = isCompact and 30 or 34,
-                                paddingHorizontal = 16,
+                                height = isCompact and 28 or 34,
+                                paddingHorizontal = 14,
                                 onClick = function()
                                     context.showLeaderboardModal = false
                                     context.showStatsModal = true
@@ -173,7 +248,7 @@ function LeaderboardModal.build(context)
                                 text = "关闭榜单",
                                 variant = "primary",
                                 isCompact = isCompact,
-                                height = isCompact and 30 or 34,
+                                height = isCompact and 28 or 34,
                                 paddingHorizontal = 20,
                                 onClick = function()
                                     context.showLeaderboardModal = false

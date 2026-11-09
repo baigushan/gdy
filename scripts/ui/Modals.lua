@@ -246,10 +246,11 @@ function Modals.buildStatsModal(context)
     local bodyContent = nil
 
     if currentTab == "leaderboard" then
+        local cName = gs and gs.customPlayerName or "牌圣玩家"
         bodyContent = UI.Panel {
             width = "100%",
             gap = isCompact and 5 or 7,
-            children = LeaderboardModal.buildLeaderboardRows(stats, isCompact),
+            children = LeaderboardModal.buildLeaderboardRows(stats, isCompact, cName),
         }
     elseif currentTab == "career" then
         -- 1. 生涯技术统计内容
@@ -691,7 +692,7 @@ function Modals.buildRoundOverModal(context)
                                 end,
                             }),
                             CreateCompactButton({
-                                text = "积分榜",
+                                text = "全服积分榜",
                                 variant = "warning",
                                 isCompact = isCompact,
                                 height = isCompact and 30 or 36,
@@ -743,6 +744,176 @@ end
 -- ============================================================================
 
 Modals.buildLeaderboardModal = LeaderboardModal.build
+
+-- ============================================================================
+-- 6. 自定义游戏名称弹窗
+-- ============================================================================
+
+function Modals.buildChangeNameModal(context)
+    if not context.showChangeNameModal then
+        return nil
+    end
+
+    local vp = GetViewportMetrics()
+    local isCompact = vp.isCompact
+    local gs = context.gameState
+    local currentName = gs and gs.customPlayerName or "牌圣玩家"
+    if context.tempInputName == nil then
+        context.tempInputName = currentName
+    end
+
+    local quickNicknames = { "雀坛牌圣", "干瞪眼之王", "炸弹狂人", "截胡大师", "顺子天尊", "牌桌清道夫" }
+    local quickChips = {}
+    for _, nick in ipairs(quickNicknames) do
+        table.insert(quickChips, CreateCompactButton({
+            text = nick,
+            variant = (context.tempInputName == nick) and "warning" or "secondary",
+            isCompact = true,
+            height = isCompact and 24 or 28,
+            paddingHorizontal = isCompact and 8 or 10,
+            fontSize = isCompact and 10 or 11,
+            onClick = function()
+                context.tempInputName = nick
+                context.requestRebuild()
+            end,
+        }))
+    end
+
+    return UI.Panel {
+        position = "absolute",
+        top = 0,
+        left = 0,
+        right = 0,
+        bottom = 0,
+        backgroundColor = { 4, 12, 10, 230 },
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "auto",
+        children = {
+            UI.Panel {
+                width = "90%",
+                maxWidth = 460,
+                padding = isCompact and 14 or 20,
+                gap = isCompact and 10 or 14,
+                backgroundColor = { 12, 26, 42, 252 },
+                borderRadius = 16,
+                borderWidth = 1.8,
+                borderColor = { 218, 165, 32, 230 },
+                alignItems = "center",
+                children = {
+                    UI.Panel {
+                        alignItems = "center",
+                        gap = 2,
+                        children = {
+                            UI.Label {
+                                text = "自定义游戏名称",
+                                fontSize = isCompact and 16 or 18,
+                                fontColor = { 245, 208, 97, 255 },
+                            },
+                            UI.Label {
+                                text = "设置专属游戏昵称 · 全服积分排行榜与对局均将展示此昵称",
+                                fontSize = isCompact and 10 or 11,
+                                fontColor = { 148, 163, 184, 230 },
+                            },
+                        }
+                    },
+
+                    -- 昵称输入框
+                    UI.Panel {
+                        width = "100%",
+                        paddingHorizontal = 12,
+                        paddingVertical = 8,
+                        backgroundColor = { 18, 34, 54, 240 },
+                        borderRadius = 8,
+                        borderWidth = 1.2,
+                        borderColor = { 56, 189, 248, 180 },
+                        children = {
+                            UI.TextField {
+                                value = context.tempInputName or "",
+                                placeholder = "请输入2~8位游戏昵称",
+                                maxLength = 10,
+                                fontSize = isCompact and 13 or 14,
+                                onChange = function(self, val)
+                                    context.tempInputName = val
+                                end,
+                                onSubmit = function(self, val)
+                                    context.tempInputName = val
+                                end,
+                            }
+                        }
+                    },
+
+                    -- 快捷推荐昵称候选
+                    UI.Panel {
+                        width = "100%",
+                        gap = 4,
+                        children = {
+                            UI.Label {
+                                text = "快速选择推荐昵称：",
+                                fontSize = isCompact and 10 or 11,
+                                fontColor = { 203, 213, 225, 220 },
+                            },
+                            UI.Panel {
+                                width = "100%",
+                                flexDirection = "row",
+                                flexWrap = "wrap",
+                                gap = 6,
+                                children = quickChips,
+                            }
+                        }
+                    },
+
+                    -- 操作按钮行
+                    UI.Panel {
+                        flexDirection = "row",
+                        gap = 12,
+                        marginTop = 6,
+                        children = {
+                            CreateCompactButton({
+                                text = "确认修改",
+                                variant = "warning",
+                                isCompact = isCompact,
+                                height = isCompact and 32 or 36,
+                                paddingHorizontal = 20,
+                                onClick = function()
+                                    local newName = context.tempInputName or ""
+                                    local trimmed = newName:match("^%s*(.-)%s*$")
+                                    if trimmed and trimmed ~= "" then
+                                        if gs then
+                                            gs:setCustomPlayerName(trimmed)
+                                        end
+                                        context.showChangeNameModal = false
+                                        context.tempInputName = nil
+                                        if context.showFeedback then
+                                            context.showFeedback(string.format("昵称已成功修改为【%s】！", trimmed))
+                                        end
+                                        context.requestRebuild()
+                                    else
+                                        if context.showFeedback then
+                                            context.showFeedback("请输入有效的昵称！")
+                                        end
+                                    end
+                                end,
+                            }),
+                            CreateCompactButton({
+                                text = "取消",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 32 or 36,
+                                paddingHorizontal = 18,
+                                onClick = function()
+                                    context.showChangeNameModal = false
+                                    context.tempInputName = nil
+                                    context.requestRebuild()
+                                end,
+                            }),
+                        }
+                    }
+                }
+            }
+        }
+    }
+end
 
 function Modals.buildSeriesOverModal(context)
     return nil
