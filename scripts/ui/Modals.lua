@@ -889,31 +889,6 @@ function Modals.buildChangeNameModal(context)
         context.requestRebuild()
     end
 
-    local quickNicknames = { "雀坛牌圣", "干瞪眼之王", "炸弹狂人", "截胡大师", "顺子天尊", "牌桌清道夫" }
-    local quickChips = {}
-    for _, nick in ipairs(quickNicknames) do
-        table.insert(quickChips, CreateCompactButton({
-            text = nick,
-            variant = (context.tempInputName == nick) and "warning" or "secondary",
-            isCompact = true,
-            height = isCompact and 24 or 28,
-            paddingHorizontal = isCompact and 8 or 10,
-            fontSize = isCompact and 10 or 11,
-            onClick = function()
-                local candidate = nick
-                if gs and gs.validatePlayerName then
-                    local ok, _ = gs:validatePlayerName(candidate)
-                    if not ok then
-                        candidate = nick .. "_" .. tostring(math.random(11, 99))
-                    end
-                end
-                context.tempInputName = candidate
-                context.nameErrorMsg = nil
-                context.requestRebuild()
-            end,
-        }))
-    end
-
     local dialogChildren = {
         UI.Panel {
             alignItems = "center",
@@ -981,26 +956,6 @@ function Modals.buildChangeNameModal(context)
         })
     end
 
-    -- 快捷推荐昵称候选
-    table.insert(dialogChildren, UI.Panel {
-        width = "100%",
-        gap = 4,
-        children = {
-            UI.Label {
-                text = "快速选择推荐昵称：",
-                fontSize = isCompact and 10 or 11,
-                fontColor = { 203, 213, 225, 220 },
-            },
-            UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                flexWrap = "wrap",
-                gap = 6,
-                children = quickChips,
-            }
-        }
-    })
-
     -- 操作按钮行
     table.insert(dialogChildren, UI.Panel {
         flexDirection = "row",
@@ -1033,7 +988,7 @@ function Modals.buildChangeNameModal(context)
 
     local dialogCard = UI.Panel {
         width = "90%",
-        maxWidth = 460,
+        maxWidth = 420,
         maxHeight = isShort and "94%" or "90%",
         overflow = "scroll",
         padding = isCompact and 12 or 20,
