@@ -98,6 +98,23 @@ function LeaderboardModal.buildLeaderboardRows(stats, isCompact, currentPlayerNa
             }
         })
     end
+
+    if #rankRows == 0 then
+        table.insert(rankRows, UI.Panel {
+            width = "100%",
+            padding = 16,
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Label {
+                    text = "全服暂无其他玩家数据，正在连接 TapTap 官方云端排行榜...",
+                    fontSize = isCompact and 11 or 12,
+                    fontColor = { 148, 163, 184, 255 },
+                }
+            }
+        })
+    end
+
     return rankRows
 end
 
@@ -153,7 +170,7 @@ function LeaderboardModal.build(context)
                                 fontColor = { 245, 208, 97, 255 },
                             },
                             UI.Label {
-                                text = "全服玩家实时天梯积分排行 · 仅真人玩家参与 · 电脑AI不计入榜单",
+                                text = "全服真实玩家实时天梯排行 · 仅真实玩家参与 · 联网实时同步 · 绝无虚假数据",
                                 fontSize = isCompact and 10 or 12,
                                 fontColor = { 148, 163, 184, 230 },
                             },
@@ -216,9 +233,26 @@ function LeaderboardModal.build(context)
                     -- 底部操作按钮
                     UI.Panel {
                         flexDirection = "row",
-                        gap = isCompact and 8 or 12,
+                        gap = isCompact and 6 or 10,
                         marginTop = 4,
                         children = {
+                            CreateCompactButton({
+                                text = "刷新全服榜",
+                                variant = "secondary",
+                                isCompact = isCompact,
+                                height = isCompact and 28 or 34,
+                                paddingHorizontal = 12,
+                                onClick = function()
+                                    if gs and gs.statsManager and gs.statsManager.fetchCloudLeaderboard then
+                                        gs.statsManager:fetchCloudLeaderboard(function()
+                                            if context.showFeedback then
+                                                context.showFeedback("全服真实排行榜已刷新！")
+                                            end
+                                            context.requestRebuild()
+                                        end)
+                                    end
+                                end,
+                            }),
                             CreateCompactButton({
                                 text = "自定义名称",
                                 variant = "warning",
@@ -249,7 +283,7 @@ function LeaderboardModal.build(context)
                                 variant = "primary",
                                 isCompact = isCompact,
                                 height = isCompact and 28 or 34,
-                                paddingHorizontal = 20,
+                                paddingHorizontal = 18,
                                 onClick = function()
                                     context.showLeaderboardModal = false
                                     context.requestRebuild()

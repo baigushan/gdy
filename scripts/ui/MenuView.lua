@@ -312,10 +312,15 @@ function MenuView.build(context)
         local prefix = (i == 1 and "冠军" or (i == 2 and "亚军" or "季军"))
         table.insert(rankPreviewParts, string.format("【%s】%s: %d分", prefix, it.name, it.score))
     end
-    local myRankDesc = string.format("我的排位: 第%d名", myRankInfo.rank or 1)
-    local rankPreviewText = (#rankPreviewParts > 0)
-        and ("全服积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "   ·   " .. myRankDesc .. " (点击查看)")
-        or "全服积分榜：记录所有真人玩家积分与战绩 (点击查看)"
+    local myRankDesc = string.format("我的全服排位: 第%d名", myRankInfo.rank or 1)
+    local rankPreviewText
+    if #rankingList == 1 then
+        rankPreviewText = string.format("全服积分榜  |  【第1名】%s: %d分  ·  全服真实联机天梯 (点击查看)", rankingList[1].name, rankingList[1].score)
+    elseif #rankingList > 1 then
+        rankPreviewText = "全服积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "   ·   " .. myRankDesc .. " (点击查看)"
+    else
+        rankPreviewText = "全服积分榜：记录所有真实玩家天梯积分 (点击查看)"
+    end
 
     table.insert(cardChildren, UI.Panel {
         width = "100%",

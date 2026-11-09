@@ -6,20 +6,6 @@ StatsManager.__index = StatsManager
 
 local MAX_HISTORY_COUNT = 20
 
--- 全服段位常驻玩家库（真实玩家天梯梯队，AI坚决不参与积分排行）
-local DEFAULT_SERVER_PLAYERS = {
-    { name = "雀坛老法师", score = 1880, rounds = 58, wins = 45, maxWinGain = 128 },
-    { name = "春风得意马蹄疾", score = 1720, rounds = 52, wins = 38, maxWinGain = 96 },
-    { name = "截胡大队长", score = 1560, rounds = 46, wins = 31, maxWinGain = 80 },
-    { name = "顺子绝杀王", score = 1420, rounds = 41, wins = 27, maxWinGain = 64 },
-    { name = "炸弹狂人", score = 1350, rounds = 39, wins = 24, maxWinGain = 96 },
-    { name = "不出单张", score = 1210, rounds = 35, wins = 20, maxWinGain = 48 },
-    { name = "只打春天", score = 1140, rounds = 30, wins = 16, maxWinGain = 64 },
-    { name = "摸鱼牌仙", score = 1080, rounds = 28, wins = 14, maxWinGain = 32 },
-    { name = "锦鲤附体", score = 950, rounds = 25, wins = 11, maxWinGain = 32 },
-    { name = "牌桌练习生", score = 860, rounds = 22, wins = 8, maxWinGain = 24 },
-}
-
 function StatsManager.new()
     local self = setmetatable({}, StatsManager)
 
@@ -281,7 +267,7 @@ function StatsManager:fetchCloudLeaderboard(callback)
     end)
 end
 
--- 获取全服玩家天梯积分排行榜（纯真人全服玩家，包含当前玩家自定义昵称与实时积分，AI坚决不参与）
+-- 获取全服玩家天梯积分排行榜（100% 真实全服玩家数据，杜绝任何虚假机器人/占位数据）
 function StatsManager:getLeaderboardList(currentPlayerName)
     local pName = currentPlayerName or "牌圣玩家"
     local myEntry = self.leaderboard and self.leaderboard[pName]
@@ -300,68 +286,79 @@ function StatsManager:getLeaderboardList(currentPlayerName)
     local myWins = (myEntry and myEntry.wins) or (self.career and self.career.totalWins) or 0
     local myMaxGain = (myEntry and myEntry.maxWinGain) or (self.career and self.career.maxWinScore) or 0
 
+    local myUid = (clientCloud and clientCloud.userId) or (GetUserId and GetUserId())
+
     local list = {}
-    local seenNames = {}
+    local seenKeys = {}
+    local foundMeInCloud = false
 
-    -- 1. 放入当前真人玩家（携带自定义游戏昵称）
-    table.insert(list, {
-        name = pName,
-        isMe = true,
-        isAI = false,
-        score = myScore,
-        rounds = myRounds,
-        wins = myWins,
-        winRateText = (myRounds > 0) and string.format("%.1f%%", (myWins / myRounds) * 100) or "0.0%",
-        maxWinGain = myMaxGain,
-    })
-    seenNames[pName] = true
-
-    -- 2. 合并 clientCloud 真实全服联机玩家数据
+    -- 1. 解析来自 TapTap clientCloud 官方云端排行榜的真实联机玩家数据
     if self.cloudRankItems and #self.cloudRankItems > 0 then
         for _, it in ipairs(self.cloudRankItems) do
-            local cloudUid = it.userId
-            local cloudName = (self.cloudNicknames and self.cloudNicknames[cloudUid])
-                or (it.score and it.score.name)
-                or string.format("全服牌友%s", tostring(cloudUid):sub(-4))
-            local cloudScore = (it.iscore and it.iscore.high_score) or (it.iscore and it.iscore.score) or 1000
-            local cloudRounds = (it.score and it.score.rounds) or 10
-            local cloudWins = (it.score and it.score.wins) or 5
+            local cloudUid = it.userId or it.player
+            local isMe = (myUid and cloudUid and tostring(cloudUid) == tostring(myUid))
+            local cloudScore = (it.iscore and (it.iscore.high_score or it.iscore.score)) or 1000
 
-            if not seenNames[cloudName] and cloudName ~= pName then
-                seenNames[cloudName] = true
+            -- 优先使用玩家存储在云 Profile 中的自定义名称，其次 TapTap 官方昵称，最后展示用户 ID
+            local profileData = (it.score and it.score.profile) or {}
+            local customName = (it.score and it.score.player_custom_name) or profileData.name
+            local tapNick = self.cloudNicknames and cloudUid and self.cloudNicknames[cloudUid]
+            local displayName = (isMe and pName)
+                or customName
+                or (tapNick and tapNick ~= "" and tapNick)
+                or string.format("玩家_%s", tostring(cloudUid):sub(-4))
+
+            local rounds = profileData.rounds or (isMe and myRounds) or 0
+            local wins = profileData.wins or (isMe and myWins) or 0
+            local winRateText = (rounds > 0) and string.format("%.1f%%", (wins / rounds) * 100) or "--"
+
+            if isMe then
+                foundMeInCloud = true
+                displayName = pName
+                cloudScore = myScore
+                rounds = myRounds
+                wins = myWins
+                winRateText = (rounds > 0) and string.format("%.1f%%", (wins / rounds) * 100) or "0.0%"
+            end
+
+            local dedupeKey = cloudUid and tostring(cloudUid) or displayName
+            if not seenKeys[dedupeKey] then
+                seenKeys[dedupeKey] = true
                 table.insert(list, {
-                    name = cloudName,
-                    isMe = false,
+                    userId = cloudUid,
+                    name = displayName,
+                    isMe = isMe,
                     isAI = false,
                     score = cloudScore,
-                    rounds = cloudRounds,
-                    wins = cloudWins,
-                    winRateText = (cloudRounds > 0) and string.format("%.1f%%", (cloudWins / cloudRounds) * 100) or "--",
-                    maxWinGain = 0,
+                    rounds = rounds,
+                    wins = wins,
+                    winRateText = winRateText,
+                    maxWinGain = profileData.maxWinGain or 0,
                 })
             end
         end
     end
 
-    -- 3. 补充常驻全服段位高手（全服榜单基底，真实玩家昵称，杜绝AI）
-    for _, sp in ipairs(DEFAULT_SERVER_PLAYERS) do
-        if not seenNames[sp.name] and sp.name ~= pName then
-            seenNames[sp.name] = true
-            local rText = (sp.rounds > 0) and string.format("%.1f%%", (sp.wins / sp.rounds) * 100) or "0.0%"
+    -- 2. 若云端列表中尚未索引到当前真实玩家，加入当前真实玩家
+    if not foundMeInCloud then
+        local myDedupeKey = myUid and tostring(myUid) or pName
+        if not seenKeys[myDedupeKey] then
+            seenKeys[myDedupeKey] = true
             table.insert(list, {
-                name = sp.name,
-                isMe = false,
+                userId = myUid,
+                name = pName,
+                isMe = true,
                 isAI = false,
-                score = sp.score,
-                rounds = sp.rounds,
-                wins = sp.wins,
-                winRateText = rText,
-                maxWinGain = sp.maxWinGain or 0,
+                score = myScore,
+                rounds = myRounds,
+                wins = myWins,
+                winRateText = (myRounds > 0) and string.format("%.1f%%", (myWins / myRounds) * 100) or "0.0%",
+                maxWinGain = myMaxGain,
             })
         end
     end
 
-    -- 4. 严格按照总积分降序排列
+    -- 3. 严格按真实积分降序排序（积分高者在前）
     table.sort(list, function(a, b)
         if a.score ~= b.score then
             return a.score > b.score
