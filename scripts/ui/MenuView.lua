@@ -319,33 +319,7 @@ function MenuView.build(context)
         saveStatsBar,
     }
 
-    -- 宽屏/桌面端展示核心法则扩展框，小屏/移动端保持极简精练
-    if not isCompact then
-        table.insert(cardChildren, UI.Panel {
-            width = "100%",
-            paddingHorizontal = 12,
-            paddingVertical = 8,
-            backgroundColor = { 16, 29, 44, 210 },
-            borderRadius = 8,
-            borderWidth = 1,
-            borderColor = { 71, 85, 105, 110 },
-            gap = 3,
-            children = {
-                UI.Label {
-                    text = "核心法则：庄6闲5  |  压牌点数严格大1点（王牌 2 通压单牌 / 对2 通压对子）  |  大小王百搭",
-                    fontSize = 11,
-                    flexShrink = 1,
-                    fontColor = { 241, 245, 249, 255 },
-                },
-                UI.Label {
-                    text = "翻倍机制：顺子3张起  |  连对2连起  |  无人接牌自动摸牌  |  炸弹/全关/春天/留王(大小王)均可翻倍叠加",
-                    fontSize = 11,
-                    flexShrink = 1,
-                    fontColor = { 148, 163, 184, 255 },
-                },
-            }
-        })
-    end
+
 
     -- 人数模式卡片行（2人 / 3人 / 4人）
     table.insert(cardChildren, UI.Panel {
