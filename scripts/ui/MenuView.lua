@@ -1,5 +1,6 @@
 -- scripts/ui/MenuView.lua
 -- 干瞪眼大厅主菜单界面：人数模式选择、赛制模式选择、生涯战绩速览条、开局与继续未完对局入口
+-- 针对移动端小屏/折叠屏/嵌入式 Web 视口深度自适应优化，支持 ScrollView 滚动与零截断布局
 
 local UI = require("urhox-libs/UI")
 local SaveManager = require("core/SaveManager")
@@ -16,6 +17,7 @@ function MenuView.build(context)
     local vp = GetViewportMetrics()
     local isCompact = vp.isCompact
     local isShort = vp.isShort
+    local isNarrow = vp.isNarrow
 
     -- 人数模式卡片组件（2人 / 3人 / 4人）
     local function createCountOption(count, badge, title, subtitle)
@@ -25,9 +27,42 @@ function MenuView.build(context)
         local badgeBg = isSelected and { 218, 165, 32, 255 } or { 38, 52, 72, 230 }
         local badgeTextCol = isSelected and { 15, 23, 42, 255 } or { 203, 213, 225, 255 }
 
-        local maxW = vp.isNarrow and 106 or (isCompact and 168 or 195)
-        local padH = vp.isNarrow and 4 or (isCompact and 8 or 14)
-        local padV = vp.isNarrow and 6 or (isCompact and 7 or 12)
+        local maxW = isNarrow and 108 or (isCompact and 168 or 195)
+        local padH = isNarrow and 4 or (isCompact and 6 or 12)
+        local padV = isNarrow and 5 or (isCompact and 6 or 10)
+
+        local children = {
+            UI.Panel {
+                paddingHorizontal = (isNarrow and 4) or (isCompact and 6 or 8),
+                paddingVertical = 1,
+                backgroundColor = badgeBg,
+                borderRadius = 4,
+                flexShrink = 1,
+                children = {
+                    UI.Label {
+                        text = badge,
+                        fontSize = isNarrow and 9 or (isCompact and 10 or 11),
+                        flexShrink = 1,
+                        fontColor = badgeTextCol,
+                    }
+                }
+            },
+            UI.Label {
+                text = title,
+                fontSize = isNarrow and 13 or (isCompact and 14 or 16),
+                flexShrink = 1,
+                fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
+            },
+        }
+
+        if not isNarrow and subtitle then
+            table.insert(children, UI.Label {
+                text = subtitle,
+                fontSize = isCompact and 9 or 11,
+                flexShrink = 1,
+                fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
+            })
+        end
 
         return UI.Panel {
             flex = 1,
@@ -35,10 +70,10 @@ function MenuView.build(context)
             maxWidth = maxW,
             paddingHorizontal = padH,
             paddingVertical = padV,
-            gap = isCompact and 3 or 5,
+            gap = isCompact and 2 or 4,
             backgroundColor = bg,
-            borderRadius = isCompact and 10 or 14,
-            borderWidth = isSelected and 2.2 or 1,
+            borderRadius = isCompact and 8 or 12,
+            borderWidth = isSelected and 2 or 1,
             borderColor = border,
             alignItems = "center",
             onClick = function()
@@ -46,35 +81,7 @@ function MenuView.build(context)
                 SaveManager.save(gs)
                 context.requestRebuild()
             end,
-            children = {
-                UI.Panel {
-                    paddingHorizontal = (vp.isNarrow and 4) or (isCompact and 6 or 9),
-                    paddingVertical = 1,
-                    backgroundColor = badgeBg,
-                    borderRadius = 5,
-                    flexShrink = 1,
-                    children = {
-                        UI.Label {
-                            text = badge,
-                            fontSize = vp.isNarrow and 9 or (isCompact and 10 or 11),
-                            flexShrink = 1,
-                            fontColor = badgeTextCol,
-                        }
-                    }
-                },
-                UI.Label {
-                    text = title,
-                    fontSize = vp.isNarrow and 13 or (isCompact and 14 or 17),
-                    flexShrink = 1,
-                    fontColor = isSelected and { 254, 240, 138, 255 } or { 248, 250, 252, 255 },
-                },
-                UI.Label {
-                    text = subtitle,
-                    fontSize = vp.isNarrow and 9 or (isCompact and 10 or 12),
-                    flexShrink = 1,
-                    fontColor = isSelected and { 167, 243, 208, 240 } or { 148, 163, 184, 220 },
-                },
-            }
+            children = children,
         }
     end
 
@@ -87,17 +94,17 @@ function MenuView.build(context)
     local streak = stats and stats.career.currentStreak or 0
     local customName = gs and gs.customPlayerName or "牌圣玩家"
 
-    -- 存档战绩档案栏（统一采用两层结构：上层玩家身份与战绩指标，下层三大功能操作按钮，彻底杜绝溢出飞出屏幕）
+    -- 存档战绩档案栏（紧凑双层结构：上层玩家身份与核心战绩，下层三大核心操作按钮）
     local saveStatsBar = UI.Panel {
         width = "100%",
-        paddingHorizontal = isCompact and 10 or 14,
-        paddingVertical = isCompact and 6 or 8,
+        paddingHorizontal = isCompact and 8 or 14,
+        paddingVertical = isCompact and 5 or 8,
         backgroundColor = { 10, 46, 33, 225 },
-        borderRadius = 10,
+        borderRadius = 8,
         borderWidth = 1,
         borderColor = { 218, 165, 32, 135 },
         flexDirection = "column",
-        gap = 6,
+        gap = isCompact and 4 or 6,
         alignItems = "center",
         children = {
             -- 第一层：玩家昵称 + 改名按钮 + 核心战绩数据
@@ -112,7 +119,7 @@ function MenuView.build(context)
                     UI.Panel {
                         flexDirection = "row",
                         alignItems = "center",
-                        gap = 5,
+                        gap = 4,
                         children = {
                             UI.Label {
                                 text = "玩家: " .. customName,
@@ -123,8 +130,8 @@ function MenuView.build(context)
                                 text = "改名",
                                 variant = "secondary",
                                 isCompact = true,
-                                height = 22,
-                                paddingHorizontal = 6,
+                                height = 20,
+                                paddingHorizontal = 5,
                                 fontSize = 10,
                                 onClick = function()
                                     context.showChangeNameModal = true
@@ -138,7 +145,7 @@ function MenuView.build(context)
                     UI.Panel {
                         flexDirection = "row",
                         alignItems = "center",
-                        gap = isCompact and 5 or 8,
+                        gap = isCompact and 4 or 6,
                         children = {
                             UI.Label {
                                 text = string.format("积分: %d", currentScore),
@@ -165,16 +172,6 @@ function MenuView.build(context)
                                 fontSize = isCompact and 10 or 11,
                                 fontColor = { 226, 232, 240, 235 },
                             },
-                            UI.Label {
-                                text = "|",
-                                fontSize = 10,
-                                fontColor = { 100, 116, 139, 180 },
-                            },
-                            UI.Label {
-                                text = string.format("最高: x%d", gs.maxMultiplier or 1),
-                                fontSize = isCompact and 10 or 11,
-                                fontColor = { 226, 232, 240, 235 },
-                            },
                         }
                     }
                 }
@@ -185,7 +182,7 @@ function MenuView.build(context)
                 flexDirection = "row",
                 justifyContent = "center",
                 alignItems = "center",
-                gap = isCompact and 6 or 10,
+                gap = isCompact and 5 or 8,
                 children = {
                     CreateCompactButton({
                         text = "全服天梯",
@@ -193,9 +190,9 @@ function MenuView.build(context)
                         isCompact = true,
                         flex = 1,
                         maxWidth = 140,
-                        height = isCompact and 28 or 30,
-                        paddingHorizontal = 8,
-                        fontSize = 11,
+                        height = isCompact and 25 or 28,
+                        paddingHorizontal = 4,
+                        fontSize = isCompact and 10 or 11,
                         onClick = function()
                             context.showLeaderboardModal = true
                             context.requestRebuild()
@@ -207,9 +204,9 @@ function MenuView.build(context)
                         isCompact = true,
                         flex = 1,
                         maxWidth = 140,
-                        height = isCompact and 28 or 30,
-                        paddingHorizontal = 8,
-                        fontSize = 11,
+                        height = isCompact and 25 or 28,
+                        paddingHorizontal = 4,
+                        fontSize = isCompact and 10 or 11,
                         onClick = function()
                             context.showStatsModal = true
                             context.requestRebuild()
@@ -221,9 +218,9 @@ function MenuView.build(context)
                         isCompact = true,
                         flex = 1,
                         maxWidth = 140,
-                        height = isCompact and 28 or 30,
-                        paddingHorizontal = 8,
-                        fontSize = 11,
+                        height = isCompact and 25 or 28,
+                        paddingHorizontal = 4,
+                        fontSize = isCompact and 10 or 11,
                         onClick = function()
                             context.showResetConfirmModal = true
                             context.requestRebuild()
@@ -234,203 +231,115 @@ function MenuView.build(context)
         }
     }
 
-    -- 底部操作按钮组（移动端双行强化触控）
-    local menuActionPanel
+    -- 底部操作按钮组（开局主操作 + 玩法规则 + 断线续玩）
     local startBtnLabel = (gs.totalRounds > 0)
         and string.format("开始第 %d 局 (%d人桌)", nextRoundNum, gs.playerCount)
         or string.format("立即发牌开局 (%d人桌)", gs.playerCount)
 
-    if vp.isNarrow then
-        local topBtns = {
-            CreateCompactButton({
-                text = "全服积分榜",
-                variant = "warning",
-                isCompact = true,
-                flex = 1,
-                height = 36,
-                fontSize = 12,
-                onClick = function()
-                    context.showLeaderboardModal = true
-                    context.requestRebuild()
-                end,
-            }),
-            CreateCompactButton({
-                text = "玩法规则",
-                variant = "secondary",
-                isCompact = true,
-                flex = 1,
-                height = 36,
-                fontSize = 12,
-                onClick = function()
-                    context.showRulesModal = true
-                    context.requestRebuild()
-                end,
-            }),
-        }
+    local menuActionButtons = {}
+    table.insert(menuActionButtons, CreateCompactButton({
+        text = "玩法规则",
+        variant = "secondary",
+        isCompact = isCompact,
+        height = isCompact and 34 or 38,
+        paddingHorizontal = isCompact and 12 or 18,
+        fontSize = isCompact and 12 or 13,
+        onClick = function()
+            context.showRulesModal = true
+            context.requestRebuild()
+        end,
+    }))
 
-        local actionColumnChildren = {
-            UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                gap = 8,
-                children = topBtns,
-            }
-        }
-
-        if hasActiveSnap then
-            local snap = gs.savedActiveRound
-            table.insert(actionColumnChildren, CreateCompactButton({
-                text = string.format("继续未完牌局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
-                variant = "success",
-                isCompact = true,
-                width = "100%",
-                height = 38,
-                fontSize = 13,
-                onClick = function()
-                    if gs:resumeActiveRound() then
-                        context.hideRoundOverModal = false
-                        context.feedbackMsg = ""
-                        context.aiTimer = 0
-                        context.requestRebuild()
-                    end
-                end,
-            }))
-        end
-
-        table.insert(actionColumnChildren, CreateCompactButton({
-            text = startBtnLabel,
-            variant = "primary",
-            isCompact = true,
-            width = "100%",
-            height = 42,
-            fontSize = 15,
-            fontWeight = "bold",
-            onClick = function()
-                gs:setupPlayers(gs.playerCount)
-                context.startNextRound()
-            end,
-        }))
-
-        menuActionPanel = UI.Panel {
-            width = "100%",
-            flexDirection = "column",
-            gap = 8,
-            marginTop = 2,
-            children = actionColumnChildren,
-        }
-    else
-        local menuActionButtons = {
-            CreateCompactButton({
-                text = "全服积分榜",
-                variant = "warning",
-                isCompact = isCompact,
-                height = isCompact and 32 or 38,
-                paddingHorizontal = isCompact and 14 or 20,
-                onClick = function()
-                    context.showLeaderboardModal = true
-                    context.requestRebuild()
-                end,
-            }),
-            CreateCompactButton({
-                text = "玩法规则",
-                variant = "secondary",
-                isCompact = isCompact,
-                height = isCompact and 32 or 38,
-                paddingHorizontal = isCompact and 14 or 20,
-                onClick = function()
-                    context.showRulesModal = true
-                    context.requestRebuild()
-                end,
-            }),
-        }
-
-        if hasActiveSnap then
-            local snap = gs.savedActiveRound
-            table.insert(menuActionButtons, CreateCompactButton({
-                text = string.format("继续未完牌局 (第%d局·%d人)", snap.roundNumber or 1, snap.playerCount or 3),
-                variant = "success",
-                isCompact = isCompact,
-                height = isCompact and 32 or 38,
-                paddingHorizontal = isCompact and 14 or 20,
-                onClick = function()
-                    if gs:resumeActiveRound() then
-                        context.hideRoundOverModal = false
-                        context.feedbackMsg = ""
-                        context.aiTimer = 0
-                        context.requestRebuild()
-                    end
-                end,
-            }))
-        end
-
+    if hasActiveSnap then
+        local snap = gs.savedActiveRound
         table.insert(menuActionButtons, CreateCompactButton({
-            text = startBtnLabel,
-            variant = "primary",
+            text = string.format("继续第%d局(%d人)", snap.roundNumber or 1, snap.playerCount or 3),
+            variant = "success",
             isCompact = isCompact,
-            height = isCompact and 32 or 38,
-            paddingHorizontal = isCompact and 18 or 26,
+            height = isCompact and 34 or 38,
+            paddingHorizontal = isCompact and 12 or 18,
+            fontSize = isCompact and 12 or 13,
             onClick = function()
-                gs:setupPlayers(gs.playerCount)
-                context.startNextRound()
+                if gs:resumeActiveRound() then
+                    context.hideRoundOverModal = false
+                    context.feedbackMsg = ""
+                    context.aiTimer = 0
+                    context.requestRebuild()
+                end
             end,
         }))
-
-        menuActionPanel = UI.Panel {
-            flexDirection = "row",
-            flexWrap = "wrap",
-            gap = isCompact and 8 or 12,
-            marginTop = 2,
-            justifyContent = "center",
-            alignItems = "center",
-            children = menuActionButtons,
-        }
     end
+
+    table.insert(menuActionButtons, CreateCompactButton({
+        text = startBtnLabel,
+        variant = "primary",
+        isCompact = isCompact,
+        flex = isNarrow and 1 or nil,
+        height = isCompact and 36 or 40,
+        paddingHorizontal = isCompact and 16 or 24,
+        fontSize = isCompact and 14 or 15,
+        fontWeight = "bold",
+        onClick = function()
+            gs:setupPlayers(gs.playerCount)
+            context.startNextRound()
+        end,
+    }))
+
+    local menuActionPanel = UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        gap = isCompact and 6 or 10,
+        justifyContent = "center",
+        alignItems = "center",
+        children = menuActionButtons,
+    }
 
     local cardChildren = {
         -- 顶部副标题铭牌
         UI.Panel {
-            paddingHorizontal = 14,
-            paddingVertical = 2,
+            paddingHorizontal = 12,
+            paddingVertical = 1,
             backgroundColor = { 20, 52, 40, 230 },
-            borderRadius = 12,
+            borderRadius = 10,
             borderWidth = 1,
             borderColor = { 218, 165, 32, 140 },
             children = {
                 UI.Label {
                     text = "STARE-AND-WAIT POKER  ·  经典扑克竞技",
-                    fontSize = isCompact and 10 or 11,
+                    fontSize = isCompact and 9 or 11,
                     fontColor = { 245, 208, 97, 235 },
                 }
             }
         },
         UI.Label {
             text = "干  瞪  眼",
-            fontSize = isShort and 22 or (isCompact and 26 or 34),
+            fontSize = isShort and 20 or (isCompact and 24 or 32),
             fontColor = { 245, 208, 97, 255 },
         },
         saveStatsBar,
     }
 
-    if not isShort then
+    -- 宽屏/桌面端展示核心法则扩展框，小屏/移动端保持极简精练
+    if not isCompact then
         table.insert(cardChildren, UI.Panel {
             width = "100%",
-            paddingHorizontal = isCompact and 10 or 14,
-            paddingVertical = isCompact and 6 or 10,
+            paddingHorizontal = 12,
+            paddingVertical = 8,
             backgroundColor = { 16, 29, 44, 210 },
-            borderRadius = 10,
+            borderRadius = 8,
             borderWidth = 1,
             borderColor = { 71, 85, 105, 110 },
             gap = 3,
             children = {
                 UI.Label {
                     text = "核心法则：庄6闲5  |  压牌点数严格大1点（王牌 2 通压单牌 / 对2 通压对子）  |  大小王百搭",
-                    fontSize = isCompact and 11 or 12,
+                    fontSize = 11,
                     flexShrink = 1,
                     fontColor = { 241, 245, 249, 255 },
                 },
                 UI.Label {
                     text = "翻倍机制：顺子3张起  |  连对2连起  |  无人接牌自动摸牌  |  炸弹/全关/春天/留王(大小王)均可翻倍叠加",
-                    fontSize = isCompact and 10 or 12,
+                    fontSize = 11,
                     flexShrink = 1,
                     fontColor = { 148, 163, 184, 255 },
                 },
@@ -438,46 +347,40 @@ function MenuView.build(context)
         })
     end
 
+    -- 人数模式卡片行（2人 / 3人 / 4人）
     table.insert(cardChildren, UI.Panel {
         width = "100%",
         flexDirection = "row",
-        gap = isCompact and 8 or 14,
+        gap = isCompact and 6 or 12,
         justifyContent = "center",
         alignItems = "center",
         children = {
-            createCountOption(2, "极速对局", "2 人对决", "1 玩家 vs 1 电脑"),
-            createCountOption(3, "经典模式", "3 人牌局", "1 玩家 vs 2 电脑"),
-            createCountOption(4, "满桌竞技", "4 人满桌", "1 玩家 vs 3 电脑"),
+            createCountOption(2, "极速", "2人对局", "1玩家 vs 1电脑"),
+            createCountOption(3, "经典", "3人牌局", "1玩家 vs 2电脑"),
+            createCountOption(4, "满桌", "4人竞技", "1玩家 vs 3电脑"),
         }
     })
 
-    -- 主界面实时全服积分榜极速预览横幅
+    -- 实时全服积分榜极速预览横幅（紧凑单行，点击直达全服天梯榜）
     local rankingList, myRankInfo = {}, { rank = 1 }
     if gs.statsManager and gs.statsManager.getLeaderboardList then
         rankingList, myRankInfo = gs.statsManager:getLeaderboardList(customName)
     end
     local rankPreviewParts = {}
-    for i = 1, math.min(3, #rankingList) do
+    for i = 1, math.min(2, #rankingList) do
         local it = rankingList[i]
-        local prefix = (i == 1 and "冠军" or (i == 2 and "亚军" or "季军"))
-        table.insert(rankPreviewParts, string.format("【%s】%s: %d分", prefix, it.name, it.score))
+        local prefix = (i == 1 and "榜首" or "榜眼")
+        table.insert(rankPreviewParts, string.format("%s %s(%d分)", prefix, it.name, it.score))
     end
-    local myRankDesc = string.format("我的全服排位: 第%d名", myRankInfo.rank or 1)
-    local rankPreviewText
-    if #rankingList == 1 then
-        rankPreviewText = string.format("全服积分榜  |  【第1名】%s: %d分  ·  全服真实联机天梯 (点击查看)", rankingList[1].name, rankingList[1].score)
-    elseif #rankingList > 1 then
-        rankPreviewText = "全服积分榜  |  " .. table.concat(rankPreviewParts, "   |   ") .. "   ·   " .. myRankDesc .. " (点击查看)"
-    else
-        rankPreviewText = "全服积分榜：记录所有真实玩家天梯积分 (点击查看)"
-    end
+    local myRankDesc = string.format("我的排位: 第%d名", myRankInfo.rank or 1)
+    local rankPreviewText = "全服天梯: " .. ((#rankPreviewParts > 0) and (table.concat(rankPreviewParts, " · ") .. " · ") or "") .. myRankDesc .. " [点击查看]"
 
     table.insert(cardChildren, UI.Panel {
         width = "100%",
         paddingHorizontal = isCompact and 8 or 12,
-        paddingVertical = isCompact and 4 or 6,
+        paddingVertical = isCompact and 3 or 5,
         backgroundColor = { 20, 36, 52, 220 },
-        borderRadius = 8,
+        borderRadius = 6,
         borderWidth = 1,
         borderColor = { 234, 179, 8, 140 },
         alignItems = "center",
@@ -489,7 +392,7 @@ function MenuView.build(context)
         children = {
             UI.Label {
                 text = rankPreviewText,
-                fontSize = isCompact and 10 or 12,
+                fontSize = isCompact and 10 or 11,
                 flexShrink = 1,
                 fontColor = { 254, 240, 138, 255 },
             }
@@ -501,20 +404,19 @@ function MenuView.build(context)
     if context.feedbackMsg and context.feedbackMsg ~= "" then
         table.insert(cardChildren, UI.Label {
             text = context.feedbackMsg,
-            fontSize = isCompact and 11 or 13,
+            fontSize = isCompact and 11 or 12,
             fontColor = { 74, 222, 128, 255 },
         })
     end
 
     local menuCard = UI.Panel {
-        width = "94%",
-        maxWidth = 650,
-        maxHeight = isShort and "94%" or "90%",
-        paddingHorizontal = vp.isNarrow and 10 or (isCompact and 14 or 24),
-        paddingVertical = isShort and 8 or (isCompact and 12 or 20),
-        gap = isShort and 5 or (isCompact and 8 or 12),
+        width = "96%",
+        maxWidth = 620,
+        paddingHorizontal = isNarrow and 8 or (isCompact and 12 or 20),
+        paddingVertical = isCompact and 8 or 16,
+        gap = isCompact and 6 or 10,
         backgroundColor = { 10, 22, 35, 246 },
-        borderRadius = isCompact and 16 or 22,
+        borderRadius = isCompact and 14 or 20,
         borderWidth = 1.8,
         borderColor = { 218, 165, 32, 210 },
         alignItems = "center",
@@ -527,11 +429,24 @@ function MenuView.build(context)
         edges = "all",
         nativeMenuInset = true,
         pointerEvents = "box-none",
-        justifyContent = "center",
-        alignItems = "center",
-        padding = isCompact and 6 or 16,
         children = {
-            menuCard,
+            UI.ScrollView {
+                width = "100%",
+                height = "100%",
+                scrollY = true,
+                padding = isCompact and 4 or 12,
+                children = {
+                    UI.Panel {
+                        width = "100%",
+                        minHeight = "100%",
+                        justifyContent = "center",
+                        alignItems = "center",
+                        children = {
+                            menuCard,
+                        }
+                    }
+                }
+            }
         }
     }
 
