@@ -5,7 +5,7 @@
     "id": "2074559569"
   },
   "entry": "main.lua",
-  "version": "1.0.48",
+  "version": "1.0.49",
   "taptap_publish": {
     "title": "干瞪眼",
     "description": "干瞪眼是一种起源于四川地区的扑克牌游戏，采用单张、对子、顺子等牌型进行对抗，2至4名玩家通过轮流出牌争夺胜负，当玩家无法接牌时称为“干瞪眼”。",
@@ -47,7 +47,7 @@
   },
   "dc_publish_sync": {
     "synced": true,
-    "dcVersion": "V-20261113",
+    "dcVersion": "V-20261118",
     "dcStatus": "WAITING",
     "baseFields": {
       "title": "干瞪眼",
@@ -69,7 +69,7 @@
     "baseGameplayDemoVideoId": 6060459
   },
   "metadata": {
-    "updated_at": "2026-11-18T12:32:57.766Z",
+    "updated_at": "2026-11-18T12:34:00.969Z",
     "promo_dependent_hash": "fd91676f786101dd6b08bdb3cbb1346b"
   },
   "test_qrcode": {
