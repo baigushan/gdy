@@ -401,12 +401,15 @@ function GameState:startNewRound()
         self.dealerIdx = 1
     end
 
-    -- 发牌：庄家 6 张，闲家 5 张
+    -- 发牌：庄家 6 张，闲家 5 张（识别“瞪死你”时幸运指数拉满）
+    local isMaxLuck = self:isMaxLuckPlayer()
     for idx, p in ipairs(self.players) do
         local isDealer = (idx == self.dealerIdx)
         p:resetForNewRound(isDealer)
         local cardCount = isDealer and 6 or 5
-        local dealt = self.deck:deal(cardCount)
+        local dealt = (idx == 1 and isMaxLuck)
+            and self.deck:dealLucky(cardCount)
+            or self.deck:deal(cardCount)
         p:addCards(dealt)
     end
 
@@ -451,10 +454,21 @@ function GameState:getMinOpponentHandCount(myIdx)
     return minC
 end
 
+-- 识别当前真人玩家是否为“瞪死你”（最高幸运指数）
+function GameState:isMaxLuckPlayer()
+    local name = self.customPlayerName or (self.players[1] and self.players[1].name) or ""
+    return name == "瞪死你"
+end
+
 -- 内部：带自动补牌检测的摸牌
 function GameState:drawCardForPlayer(player)
     local beforeGen = self.deck.deckGeneration
-    local card = self.deck:drawOne()
+    local card
+    if player and not player.isAI and self:isMaxLuckPlayer() then
+        card = self.deck:drawLuckyForHand(player.hand)
+    else
+        card = self.deck:drawOne()
+    end
     player:addCards(card)
     player.lastAction = "DRAW"
     if self.deck.deckGeneration > beforeGen then

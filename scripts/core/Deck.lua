@@ -63,11 +63,82 @@ function Deck:drawOne()
     return table.remove(self.cards, 1)
 end
 
+-- 内部辅助：评估候选牌与当前手牌的幸运协同度
+local function scoreCardForHand(card, hand)
+    local rankCounts = {}
+    if hand then
+        for _, hc in ipairs(hand) do
+            rankCounts[hc.rank] = (rankCounts[hc.rank] or 0) + 1
+        end
+    end
+
+    local r = card.rank
+    local cnt = rankCounts[r] or 0
+    local score = 0
+
+    if r == 17 then
+        score = 95
+    elseif r == 16 then
+        score = 90
+    elseif r == 15 then
+        score = (cnt >= 1) and 115 or 82
+    else
+        if cnt >= 3 then
+            score = 130 -- 凑成四炸
+        elseif cnt == 2 then
+            score = 105 -- 凑成三炸
+        elseif cnt == 1 then
+            score = 65  -- 凑成对子
+        end
+
+        if r >= 3 and r <= 14 then
+            local hasPrev = (rankCounts[r - 1] or 0) > 0
+            local hasNext = (rankCounts[r + 1] or 0) > 0
+            if hasPrev and hasNext then
+                score = score + 75 -- 搭桥成顺子
+            elseif hasPrev or hasNext then
+                score = score + 35 -- 顺子连牌延伸
+            end
+        end
+        score = score + r * 1.5
+    end
+
+    return score
+end
+
+-- 幸运摸牌：从牌堆中挑选与当前手牌最契合的强力好牌（真实移除牌堆卡牌，保证牌堆一致性）
+function Deck:drawLuckyForHand(hand)
+    if #self.cards == 0 then
+        self:replenishDeck()
+    end
+
+    local bestIdx = 1
+    local bestScore = -9999
+    for idx, c in ipairs(self.cards) do
+        local s = scoreCardForHand(c, hand) + math.random() * 4
+        if s > bestScore then
+            bestScore = s
+            bestIdx = idx
+        end
+    end
+
+    return table.remove(self.cards, bestIdx)
+end
+
 -- 批量发牌
 function Deck:deal(count)
     local drawn = {}
     for i = 1, count do
         table.insert(drawn, self:drawOne())
+    end
+    return drawn
+end
+
+-- 幸运批量发牌（起手成牌率、炸弹与王牌概率拉满）
+function Deck:dealLucky(count)
+    local drawn = {}
+    for i = 1, count do
+        table.insert(drawn, self:drawLuckyForHand(drawn))
     end
     return drawn
 end
