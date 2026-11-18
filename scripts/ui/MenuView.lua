@@ -19,6 +19,8 @@ function MenuView.build(context)
     local isShort = vp.isShort
     local isNarrow = vp.isNarrow
 
+    local hasActiveSnap = gs:hasSavedActiveRound()
+
     -- 人数模式卡片组件（2人 / 3人 / 4人）
     local function createCountOption(count, badge, title, subtitle)
         local isSelected = (gs.playerCount == count)
@@ -77,6 +79,15 @@ function MenuView.build(context)
             borderColor = border,
             alignItems = "center",
             onClick = function()
+                if hasActiveSnap then
+                    if context.showFeedback then
+                        context.showFeedback("当前有未完成对局，请先继续完成或认输重开后再切换人数")
+                    else
+                        context.feedbackMsg = "当前有未完成对局，请先继续完成或认输重开后再切换人数"
+                    end
+                    context.requestRebuild()
+                    return
+                end
                 gs:setupPlayers(count)
                 SaveManager.save(gs)
                 context.requestRebuild()
@@ -88,7 +99,6 @@ function MenuView.build(context)
     local human = gs:getHumanPlayer()
     local currentScore = human and human.score or 1000
     local nextRoundNum = (gs.totalRounds or 0) + 1
-    local hasActiveSnap = gs:hasSavedActiveRound()
     local stats = gs.statsManager
     local winRateStr = stats and stats:getWinRateText() or "0.0%"
     local streak = stats and stats.career.currentStreak or 0
@@ -253,12 +263,36 @@ function MenuView.build(context)
     if hasActiveSnap then
         local snap = gs.savedActiveRound
         table.insert(menuActionButtons, CreateCompactButton({
-            text = string.format("继续第%d局(%d人)", snap.roundNumber or 1, snap.playerCount or 3),
-            variant = "success",
+            id = "btn_forfeit_round",
+            text = "认输重开",
+            variant = "danger",
             isCompact = isCompact,
             height = isCompact and 34 or 38,
-            paddingHorizontal = isCompact and 12 or 18,
+            paddingHorizontal = isCompact and 10 or 14,
             fontSize = isCompact and 12 or 13,
+            onClick = function()
+                local ok, penalty = gs:forfeitActiveRound()
+                if ok then
+                    local msg = string.format("已认输放弃上局（判负 -%d 分并计入战绩），请开启新局", penalty or 0)
+                    if context.showFeedback then
+                        context.showFeedback(msg)
+                    else
+                        context.feedbackMsg = msg
+                    end
+                    context.requestRebuild()
+                end
+            end,
+        }))
+        table.insert(menuActionButtons, CreateCompactButton({
+            id = "btn_resume_round",
+            text = string.format("继续第%d局(%d人)", snap.roundNumber or 1, snap.playerCount or 3),
+            variant = "primary",
+            isCompact = isCompact,
+            flex = isNarrow and 1 or nil,
+            height = isCompact and 36 or 40,
+            paddingHorizontal = isCompact and 14 or 22,
+            fontSize = isCompact and 13 or 15,
+            fontWeight = "bold",
             onClick = function()
                 if gs:resumeActiveRound() then
                     context.hideRoundOverModal = false
@@ -268,22 +302,23 @@ function MenuView.build(context)
                 end
             end,
         }))
+    else
+        table.insert(menuActionButtons, CreateCompactButton({
+            id = "btn_start_round",
+            text = startBtnLabel,
+            variant = "primary",
+            isCompact = isCompact,
+            flex = isNarrow and 1 or nil,
+            height = isCompact and 36 or 40,
+            paddingHorizontal = isCompact and 16 or 24,
+            fontSize = isCompact and 14 or 15,
+            fontWeight = "bold",
+            onClick = function()
+                gs:setupPlayers(gs.playerCount)
+                context.startNextRound()
+            end,
+        }))
     end
-
-    table.insert(menuActionButtons, CreateCompactButton({
-        text = startBtnLabel,
-        variant = "primary",
-        isCompact = isCompact,
-        flex = isNarrow and 1 or nil,
-        height = isCompact and 36 or 40,
-        paddingHorizontal = isCompact and 16 or 24,
-        fontSize = isCompact and 14 or 15,
-        fontWeight = "bold",
-        onClick = function()
-            gs:setupPlayers(gs.playerCount)
-            context.startNextRound()
-        end,
-    }))
 
     local menuActionPanel = UI.Panel {
         width = "100%",

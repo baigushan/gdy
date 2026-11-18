@@ -310,6 +310,64 @@ function GameState:resumeActiveRound()
     return true
 end
 
+-- 放弃未完对局（防刷胜率机制：强行认输重开将按当前手牌判负扣分并计入生涯负场）
+function GameState:forfeitActiveRound()
+    if not self:hasSavedActiveRound() then
+        return false, 0
+    end
+
+    -- 先从残局快照还原对局人数、当前倍数与双方手牌
+    self:resumeActiveRound()
+
+    local human = self.players[1]
+    local aiWinner = self.players[2]
+    local remain = math.max(1, human and human:getHandCount() or 5)
+    local mult = math.max(1, self.multiplier or 1)
+    local penalty = remain * (self.baseScore or 5) * mult
+
+    for idx, p in ipairs(self.players) do
+        if idx == 1 then
+            p.roundDeltaScore = -penalty
+            p.score = (p.score or 1000) - penalty
+            p.finalMultiplier = mult
+        elseif idx == 2 then
+            p.roundDeltaScore = penalty
+            p.score = (p.score or 1000) + penalty
+            p.finalMultiplier = mult
+        else
+            p.roundDeltaScore = 0
+            p.finalMultiplier = 1
+        end
+    end
+
+    if human and human.score <= 0 then
+        human.score = human.score + 500
+    end
+
+    self.winnerIdx = 2
+    self.maxRoundMultiplier = mult
+    self.isSpring = false
+    self.hasClosed = false
+    self.bombLogs = self.bombLogs or {}
+    table.insert(self.bombLogs, string.format("【中途认输】%s 放弃本局，按剩余 %d 张牌判负 -%d 分",
+        human and human.name or "玩家", remain, penalty))
+
+    -- 计入总场次并清零连胜，防止通过退出重开刷高胜率
+    if self.statsManager then
+        self.statsManager:recordRound(self)
+        self.totalRounds = self.statsManager.career.totalRounds or ((self.totalRounds or 0) + 1)
+        self.humanWins = self.statsManager.career.totalWins or self.humanWins
+    else
+        self.totalRounds = (self.totalRounds or 0) + 1
+    end
+
+    self.savedActiveRound = nil
+    self.phase = GameState.Phase.MENU
+    self.statusMessage = string.format("已认输结束上局（判负 -%d 分，已计入战绩）", penalty)
+    SaveManager.save(self)
+    return true, penalty
+end
+
 -- 开始新一局（自动延续当前累计局数、玩家积分与庄家轮转）
 function GameState:startNewRound()
     if #self.players ~= self.playerCount then

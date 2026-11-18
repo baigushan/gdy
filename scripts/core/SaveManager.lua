@@ -116,6 +116,10 @@ function SaveManager.buildSavePayload(gameState)
             players = playersData,
             tablePlay = tablePlayData,
         }
+        gameState.savedActiveRound = payload.activeRound
+    elseif gameState.phase == "MENU" and gameState.savedActiveRound ~= nil then
+        -- 大厅中仍保留未完对局快照，防止在菜单切换设置时意外清除残局记录
+        payload.activeRound = gameState.savedActiveRound
     end
 
     return payload
