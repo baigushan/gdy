@@ -51,6 +51,7 @@ function GameState.new()
     self.cardTracker = CardTracker.new()
     self.turnTimeoutSec = 30   -- 回合思考倒计时秒数（固定 30 秒）
     self.customPlayerName = "牌圣玩家" -- 玩家自定义游戏名称（支持自由修改）
+    self.currentLuckValue = nil -- 本局随机幸运值 (0~100)
 
     -- 存档与多局连玩统计数据
     self.roundNumber = 1       -- 当前第几局
@@ -258,6 +259,7 @@ function GameState:resumeActiveRound()
     self.lastDrawnCardId = snap.lastDrawnCardId
     self.multiplier = snap.multiplier or 1
     self.bombCount = snap.bombCount or 0
+    self.currentLuckValue = snap.currentLuckValue or (self:isMaxLuckPlayer() and math.random(60, 100) or math.random(0, 80))
     self.bombLogs = snap.bombLogs or {}
     self.replenishCount = snap.replenishCount or 0
     self.statusMessage = (snap.statusMessage and snap.statusMessage ~= "")
@@ -398,19 +400,18 @@ function GameState:startNewRound()
     end
 
     local isMaxLuck = self:isMaxLuckPlayer()
-    if isMaxLuck then
-        self.dealerIdx = 1
-    elseif self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
+    local luckVal = self:rollLuckValue()
+    if self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
         self.dealerIdx = 1
     end
 
-    -- 发牌：庄家 6 张，闲家 5 张（识别“瞪死你”时幸运指数拉满且必坐庄先手）
+    -- 发牌：庄家 6 张，闲家 5 张（本家按本局随机幸运值 0~100 加权发牌；“瞪死你” 60~100，其余玩家 0~80）
     for idx, p in ipairs(self.players) do
         local isDealer = (idx == self.dealerIdx)
         p:resetForNewRound(isDealer)
         local cardCount = isDealer and 6 or 5
-        local dealt = (idx == 1 and isMaxLuck)
-            and self.deck:dealLucky(cardCount)
+        local dealt = (idx == 1)
+            and self.deck:dealWithLuck(cardCount, luckVal)
             or self.deck:deal(cardCount)
         p:addCards(dealt)
     end
@@ -456,7 +457,7 @@ function GameState:getMinOpponentHandCount(myIdx)
     return minC
 end
 
--- 识别当前真人玩家是否为“瞪死你”（最高幸运指数）
+-- 识别当前真人玩家是否为“瞪死你”（高幸运区间 60~100）
 function GameState:isMaxLuckPlayer()
     local name = (self.customPlayerName or ""):match("^%s*(.-)%s*$") or ""
     if name == "瞪死你" then
@@ -466,12 +467,30 @@ function GameState:isMaxLuckPlayer()
     return p1Name == "瞪死你"
 end
 
--- 内部：带自动补牌检测的摸牌
+-- 为本局随机抽取幸运值 (0~100)：瞪死你 60~100，其余玩家 0~80
+function GameState:rollLuckValue()
+    if self:isMaxLuckPlayer() then
+        self.currentLuckValue = math.random(60, 100)
+    else
+        self.currentLuckValue = math.random(0, 80)
+    end
+    return self.currentLuckValue
+end
+
+-- 获取本局幸运值 (0~100)
+function GameState:getCurrentLuckValue()
+    if self.currentLuckValue == nil then
+        return self:rollLuckValue()
+    end
+    return self.currentLuckValue
+end
+
+-- 内部：带自动补牌检测的摸牌（真人玩家按本局幸运值 0~100 加权摸牌）
 function GameState:drawCardForPlayer(player)
     local beforeGen = self.deck.deckGeneration
     local card
-    if player and not player.isAI and self:isMaxLuckPlayer() then
-        card = self.deck:drawLuckyForHand(player.hand)
+    if player and not player.isAI then
+        card = self.deck:drawWithLuck(player.hand, self:getCurrentLuckValue())
     else
         card = self.deck:drawOne()
     end

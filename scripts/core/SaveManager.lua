@@ -108,6 +108,7 @@ function SaveManager.buildSavePayload(gameState)
             lastDrawnCardId = gameState.lastDrawnCardId,
             multiplier = gameState.multiplier,
             bombCount = gameState.bombCount,
+            currentLuckValue = gameState.currentLuckValue,
             bombLogs = gameState.bombLogs or {},
             replenishCount = gameState.replenishCount or 0,
             statusMessage = gameState.statusMessage or "",

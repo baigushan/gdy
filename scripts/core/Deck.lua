@@ -114,23 +114,50 @@ local function scoreCardForHand(card, hand)
     return score
 end
 
--- 幸运摸牌：从牌堆中挑选与当前手牌最契合的强力好牌（真实移除牌堆卡牌，保证牌堆一致性）
-function Deck:drawLuckyForHand(hand)
+-- 按幸运值 (0~100) 从牌堆摸牌：幸运越高越容易摸到王牌、炸弹与连牌，且保证牌堆守恒
+function Deck:drawWithLuck(hand, luckValue)
     if #self.cards == 0 then
         self:replenishDeck()
     end
 
-    local bestIdx = 1
-    local bestScore = -9999
-    for idx, c in ipairs(self.cards) do
-        local s = scoreCardForHand(c, hand) + math.random() * 4
-        if s > bestScore then
-            bestScore = s
-            bestIdx = idx
-        end
+    local luck = math.max(0, math.min(100, tonumber(luckValue) or 50))
+    if luck <= 35 then
+        return self:drawOne()
     end
 
-    return table.remove(self.cards, bestIdx)
+    local triggerProb = math.min(1.0, (luck - 20) / 80.0)
+    if math.random() > triggerProb then
+        return self:drawOne()
+    end
+
+    local candidates = {}
+    local noise = math.max(2, (100 - luck) * 1.2)
+    for idx, c in ipairs(self.cards) do
+        table.insert(candidates, {
+            idx = idx,
+            score = scoreCardForHand(c, hand) + math.random() * noise,
+        })
+    end
+    table.sort(candidates, function(a, b) return a.score > b.score end)
+
+    local poolSize = 1
+    if luck < 60 then
+        poolSize = math.min(#candidates, 12)
+    elseif luck < 75 then
+        poolSize = math.min(#candidates, 7)
+    elseif luck < 90 then
+        poolSize = math.min(#candidates, 4)
+    else
+        poolSize = math.min(#candidates, 2)
+    end
+
+    local pick = candidates[math.random(1, poolSize)]
+    return table.remove(self.cards, pick.idx)
+end
+
+-- 幸运摸牌（满幸运快捷接口）
+function Deck:drawLuckyForHand(hand)
+    return self:drawWithLuck(hand, 100)
 end
 
 -- 批量发牌
@@ -142,13 +169,18 @@ function Deck:deal(count)
     return drawn
 end
 
--- 幸运批量发牌（起手成牌率、炸弹与王牌概率拉满）
-function Deck:dealLucky(count)
+-- 按幸运值 (0~100) 批量发牌
+function Deck:dealWithLuck(count, luckValue)
     local drawn = {}
     for i = 1, count do
-        table.insert(drawn, self:drawLuckyForHand(drawn))
+        table.insert(drawn, self:drawWithLuck(drawn, luckValue))
     end
     return drawn
+end
+
+-- 幸运批量发牌（满幸运快捷接口）
+function Deck:dealLucky(count)
+    return self:dealWithLuck(count, 100)
 end
 
 function Deck:count()
