@@ -150,6 +150,19 @@ function MenuView.build(context)
                                     context.requestRebuild()
                                 end,
                             }),
+                            (gs.isMaxLuckPlayer and gs:isMaxLuckPlayer()) and UI.Panel {
+                                paddingHorizontal = 5,
+                                paddingVertical = 1,
+                                backgroundColor = { 245, 158, 11, 245 },
+                                borderRadius = 4,
+                                children = {
+                                    UI.Label {
+                                        text = "幸运:MAX",
+                                        fontSize = 9,
+                                        fontColor = { 15, 23, 42, 255 },
+                                    }
+                                }
+                            } or nil,
                         }
                     },
                     UI.Panel {

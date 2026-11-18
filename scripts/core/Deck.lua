@@ -77,18 +77,26 @@ local function scoreCardForHand(card, hand)
     local score = 0
 
     if r == 17 then
-        score = 95
+        score = 200
     elseif r == 16 then
-        score = 90
+        score = 195
     elseif r == 15 then
-        score = (cnt >= 1) and 115 or 82
+        if cnt >= 3 then
+            score = 300 -- 四张2炸弹
+        elseif cnt == 2 then
+            score = 260 -- 三张2炸弹
+        elseif cnt == 1 then
+            score = 220 -- 对2
+        else
+            score = 180
+        end
     else
         if cnt >= 3 then
-            score = 130 -- 凑成四炸
+            score = 240 -- 凑成四炸
         elseif cnt == 2 then
-            score = 105 -- 凑成三炸
+            score = 160 -- 凑成三炸
         elseif cnt == 1 then
-            score = 65  -- 凑成对子
+            score = 90  -- 凑成对子
         end
 
         if r >= 3 and r <= 14 then

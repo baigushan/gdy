@@ -890,6 +890,24 @@ function TableView.build(context)
         },
     }
 
+    if gs.isMaxLuckPlayer and gs:isMaxLuckPlayer() then
+        table.insert(playerStatusLeftChildren, UI.Panel {
+            id = "badge_max_luck",
+            paddingHorizontal = isCompact and 5 or 7,
+            paddingVertical = 1,
+            backgroundColor = { 245, 158, 11, 245 },
+            borderRadius = 4,
+            flexShrink = 0,
+            children = {
+                UI.Label {
+                    text = "幸运:MAX",
+                    fontSize = isCompact and 9 or 10,
+                    fontColor = { 15, 23, 42, 255 },
+                }
+            }
+        })
+    end
+
     if isAutoTrust then
         table.insert(playerStatusLeftChildren, UI.Panel {
             id = "badge_auto_trust",

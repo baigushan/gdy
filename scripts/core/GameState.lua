@@ -397,12 +397,14 @@ function GameState:startNewRound()
         self.cardTracker:resetForNewRound()
     end
 
-    if self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
+    local isMaxLuck = self:isMaxLuckPlayer()
+    if isMaxLuck then
+        self.dealerIdx = 1
+    elseif self.dealerIdx > self.playerCount or self.dealerIdx < 1 then
         self.dealerIdx = 1
     end
 
-    -- 发牌：庄家 6 张，闲家 5 张（识别“瞪死你”时幸运指数拉满）
-    local isMaxLuck = self:isMaxLuckPlayer()
+    -- 发牌：庄家 6 张，闲家 5 张（识别“瞪死你”时幸运指数拉满且必坐庄先手）
     for idx, p in ipairs(self.players) do
         local isDealer = (idx == self.dealerIdx)
         p:resetForNewRound(isDealer)
@@ -456,8 +458,12 @@ end
 
 -- 识别当前真人玩家是否为“瞪死你”（最高幸运指数）
 function GameState:isMaxLuckPlayer()
-    local name = self.customPlayerName or (self.players[1] and self.players[1].name) or ""
-    return name == "瞪死你"
+    local name = (self.customPlayerName or ""):match("^%s*(.-)%s*$") or ""
+    if name == "瞪死你" then
+        return true
+    end
+    local p1Name = (self.players and self.players[1] and self.players[1].name or ""):match("^%s*(.-)%s*$") or ""
+    return p1Name == "瞪死你"
 end
 
 -- 内部：带自动补牌检测的摸牌
