@@ -150,22 +150,6 @@ function MenuView.build(context)
                                     context.requestRebuild()
                                 end,
                             }),
-                            UI.Panel {
-                                paddingHorizontal = 5,
-                                paddingVertical = 1,
-                                backgroundColor = (gs.isMaxLuckPlayer and gs:isMaxLuckPlayer())
-                                    and { 245, 158, 11, 245 } or { 51, 65, 85, 225 },
-                                borderRadius = 4,
-                                children = {
-                                    UI.Label {
-                                        text = (gs.isMaxLuckPlayer and gs:isMaxLuckPlayer())
-                                            and "幸运:60~100" or "幸运:0~80",
-                                        fontSize = 9,
-                                        fontColor = (gs.isMaxLuckPlayer and gs:isMaxLuckPlayer())
-                                            and { 15, 23, 42, 255 } or { 226, 232, 240, 255 },
-                                    }
-                                }
-                            },
                         }
                     },
                     UI.Panel {

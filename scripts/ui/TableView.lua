@@ -890,31 +890,6 @@ function TableView.build(context)
         },
     }
 
-    if gs.getCurrentLuckValue then
-        local luckVal = gs:getCurrentLuckValue()
-        local isHighLuck = (luckVal >= 80)
-        local isMidLuck = (luckVal >= 60)
-        local badgeBg = isHighLuck and { 245, 158, 11, 245 }
-            or (isMidLuck and { 16, 185, 129, 235 } or { 51, 65, 85, 225 })
-        local badgeTxt = (isHighLuck or isMidLuck) and { 15, 23, 42, 255 } or { 226, 232, 240, 255 }
-
-        table.insert(playerStatusLeftChildren, UI.Panel {
-            id = "badge_luck_value",
-            paddingHorizontal = isCompact and 5 or 7,
-            paddingVertical = 1,
-            backgroundColor = badgeBg,
-            borderRadius = 4,
-            flexShrink = 0,
-            children = {
-                UI.Label {
-                    text = string.format("幸运:%d", luckVal),
-                    fontSize = isCompact and 9 or 10,
-                    fontColor = badgeTxt,
-                }
-            }
-        })
-    end
-
     if isAutoTrust then
         table.insert(playerStatusLeftChildren, UI.Panel {
             id = "badge_auto_trust",
