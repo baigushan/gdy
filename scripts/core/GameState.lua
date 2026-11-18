@@ -259,7 +259,7 @@ function GameState:resumeActiveRound()
     self.lastDrawnCardId = snap.lastDrawnCardId
     self.multiplier = snap.multiplier or 1
     self.bombCount = snap.bombCount or 0
-    self.currentLuckValue = snap.currentLuckValue or (self:isMaxLuckPlayer() and math.random(36, 72) or math.random(0, 50))
+    self.currentLuckValue = snap.currentLuckValue or (self:isMaxLuckPlayer() and math.random(33, 66) or math.random(22, 55))
     self.bombLogs = snap.bombLogs or {}
     self.replenishCount = snap.replenishCount or 0
     self.statusMessage = (snap.statusMessage and snap.statusMessage ~= "")
@@ -405,7 +405,7 @@ function GameState:startNewRound()
         self.dealerIdx = 1
     end
 
-    -- 发牌：庄家 6 张，闲家 5 张（本家按本局随机幸运值 0~100 加权发牌；“瞪死你” 36~72，普通用户 0~50）
+    -- 发牌：庄家 6 张，闲家 5 张（本家按本局随机幸运值 0~100 加权发牌；“瞪死你” 33~66，普通用户 22~55）
     for idx, p in ipairs(self.players) do
         local isDealer = (idx == self.dealerIdx)
         p:resetForNewRound(isDealer)
@@ -457,7 +457,7 @@ function GameState:getMinOpponentHandCount(myIdx)
     return minC
 end
 
--- 识别当前真人玩家是否为“瞪死你”（高幸运区间 36~72）
+-- 识别当前真人玩家是否为“瞪死你”（高幸运区间 33~66）
 function GameState:isMaxLuckPlayer()
     local name = (self.customPlayerName or ""):match("^%s*(.-)%s*$") or ""
     if name == "瞪死你" then
@@ -467,12 +467,12 @@ function GameState:isMaxLuckPlayer()
     return p1Name == "瞪死你"
 end
 
--- 为本局随机抽取幸运值 (0~100)：瞪死你 36~72，普通用户 0~50
+-- 为本局随机抽取幸运值 (0~100)：瞪死你 33~66，普通用户 22~55
 function GameState:rollLuckValue()
     if self:isMaxLuckPlayer() then
-        self.currentLuckValue = math.random(36, 72)
+        self.currentLuckValue = math.random(33, 66)
     else
-        self.currentLuckValue = math.random(0, 50)
+        self.currentLuckValue = math.random(22, 55)
     end
     return self.currentLuckValue
 end
