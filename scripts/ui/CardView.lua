@@ -399,7 +399,7 @@ function CardView.createOpponentWidget(player, isCurrentTurn, opts)
         paddingVertical = isNarrow and 4 or (isCompact and 5 or 7),
         backgroundColor = bgColor,
         borderRadius = isCompact and 9 or 12,
-        borderWidth = isCurrentTurn and 2 or 1,
+        borderWidth = 2,
         borderColor = borderColor,
         children = children,
     }

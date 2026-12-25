@@ -468,8 +468,11 @@ function TableView.build(context)
         })
     end
 
+    local stageMinH = isShort and 82 or (isCompact and 102 or 118)
     table.insert(centerAreaChildren, UI.Panel {
         id = "center_stage_card",
+        minHeight = stageMinH,
+        justifyContent = "center",
         paddingHorizontal = isCompact and 10 or 18,
         paddingVertical = isShort and 4 or (isCompact and 6 or 10),
         backgroundColor = { 10, 36, 28, 220 },
@@ -481,8 +484,9 @@ function TableView.build(context)
         children = centerStageChildren,
     })
 
+    local statusSlotChildren = {}
     if gs.mustDrawBeforePlay and isHumanTurn then
-        table.insert(centerAreaChildren, UI.Panel {
+        table.insert(statusSlotChildren, UI.Panel {
             paddingHorizontal = 12,
             paddingVertical = 2,
             backgroundColor = { 136, 24, 36, 240 },
@@ -497,16 +501,8 @@ function TableView.build(context)
                 }
             }
         })
-    elseif gs.statusMessage ~= "" and not isShort then
-        table.insert(centerAreaChildren, UI.Label {
-            text = gs.statusMessage,
-            fontSize = isCompact and 11 or 12,
-            fontColor = { 226, 232, 240, 220 },
-        })
-    end
-
-    if context.feedbackMsg and context.feedbackMsg ~= "" then
-        table.insert(centerAreaChildren, UI.Panel {
+    elseif context.feedbackMsg and context.feedbackMsg ~= "" then
+        table.insert(statusSlotChildren, UI.Panel {
             paddingHorizontal = 12,
             paddingVertical = 2,
             backgroundColor = { 136, 24, 36, 245 },
@@ -521,7 +517,23 @@ function TableView.build(context)
                 }
             }
         })
+    elseif gs.statusMessage ~= "" and not isShort then
+        table.insert(statusSlotChildren, UI.Label {
+            text = gs.statusMessage,
+            fontSize = isCompact and 11 or 12,
+            fontColor = { 226, 232, 240, 220 },
+        })
     end
+
+    table.insert(centerAreaChildren, UI.Panel {
+        id = "center_status_slot",
+        width = "100%",
+        height = isShort and 22 or 26,
+        flexShrink = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        children = statusSlotChildren,
+    })
 
     local centerArea = UI.Panel {
         id = "center_area",
@@ -625,7 +637,7 @@ function TableView.build(context)
                 flexShrink = 0,
                 children = {
                     UI.Label {
-                        text = isUrgent and string.format("倒计时: %d秒 (即将超时)", turnTimerSec) or string.format("思考倒计时: %d秒", turnTimerSec),
+                        text = isUrgent and string.format("倒计时: %d秒!", turnTimerSec) or string.format("思考倒计时: %d秒", turnTimerSec),
                         fontSize = isCompact and 11 or 12,
                         flexShrink = 0,
                         fontColor = isUrgent and { 254, 202, 202, 255 } or { 186, 230, 253, 255 },
@@ -771,15 +783,18 @@ function TableView.build(context)
         }
     end
 
+    -- 固定操作栏容器高度，避免回合切换或窄屏换行引起底部区域上下跳动
+    local actionBarContainerHeight = vp.isNarrow and (actionBarHeight * 2 + 6) or actionBarHeight
     local actionBarRow = UI.Panel {
         id = "action_bar_row",
         width = "100%",
-        minHeight = actionBarHeight,
+        height = actionBarContainerHeight,
         flexShrink = 0,
         flexDirection = "row",
         flexWrap = vp.isNarrow and "wrap" or "no-wrap",
         justifyContent = "center",
         alignItems = "center",
+        alignContent = "center",
         gap = vp.isNarrow and 6 or (isCompact and 8 or 12),
         children = actionBarContent,
     }
@@ -793,6 +808,7 @@ function TableView.build(context)
     local maxCardWByScreen = isShort and 48 or (vp.isNarrow and 52 or (isCompact and 58 or 66))
     local cardW = math.max(24, math.min(maxCardWByScreen, maxCardWByWidth))
     local cardH = math.floor(cardW * 1.38)
+    local maxCardH = math.floor(maxCardWByScreen * 1.38)
     local liftOffset = isShort and 7 or (isCompact and 9 or 13)
 
     -- 构建真人手牌列表
@@ -865,7 +881,8 @@ function TableView.build(context)
         }))
     end
 
-    local handRowHeight = cardH + liftOffset + 4
+    -- 手牌托盘高度固定为当前屏幕最大牌高，避免摸牌/出牌张数变化时底部区域上下跳动
+    local handRowHeight = maxCardH + liftOffset + 4
 
     local playerStatusLeftChildren = {
         UI.Panel {
@@ -955,7 +972,7 @@ function TableView.build(context)
                 flexShrink = 0,
                 backgroundColor = { 5, 16, 12, 180 },
                 borderRadius = isCompact and 8 or 12,
-                borderWidth = (context.swipeState and context.swipeState.isSwiping) and 1.8 or 1,
+                borderWidth = 1.5,
                 borderColor = (context.swipeState and context.swipeState.isSwiping)
                     and { 56, 189, 248, 210 } or { 218, 165, 32, 55 },
                 paddingHorizontal = 4,
